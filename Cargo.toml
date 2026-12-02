@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.99.1"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+num-bigint = "0.4"
+num-integer = "0.1"
+num-rational = { version = "0.4", features = ["num-bigint"] }
+num-traits = "0.2"
+toml = "0.9"
+
+study-calc-eval = { path = "crates/study-calc-eval", version = "0.1.0" }
+study-calc-parse = { path = "crates/study-calc-parse", version = "0.1.0" }
+study-calc-value = { path = "crates/study-calc-value", version = "0.1.0" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = "warn"

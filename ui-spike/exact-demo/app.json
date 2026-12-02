@@ -1,0 +1,35 @@
+{
+  "host": {
+    "web": {},
+    "windows": {
+      "window": {
+        "width": 1024,
+        "height": 720,
+        "minWidth": 360,
+        "minHeight": 500
+      }
+    }
+  },
+  "deploy": {
+    "store": {
+      "web": "0",
+      "windows": "0"
+    }
+  },
+  "$schema": ".exact/checkout/scripts/app.schema.json",
+  "name": "GraphSpike",
+  "short_name": "GraphSpike",
+  "id": "com.example.graphspike",
+  "start_url": "/",
+  "display": "standalone",
+  "app": {
+    "id": "com.example.graphspike",
+    "name": "GraphSpike"
+  },
+  "rust": {
+    "data": {
+      "crate": "exact-demo-data",
+      "type": "exact_demo_data::GraphSpike"
+    }
+  }
+}

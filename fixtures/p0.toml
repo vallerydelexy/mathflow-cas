@@ -1,0 +1,375 @@
+# Golden cases for P0: exact arithmetic, entry precedence, exactness rules,
+# the display formats and the exact trigonometry the device answers rationally.
+#
+# NOTE `sqrt(2)` and `sin(45)` below record today's *numeric fallback*. The device
+# answers `√2` and `√2/2`; those become goldens with the CAS in P1. Marked with
+# `numeric = true` in spirit, but kept here so the fallback cannot drift.
+#
+# Fields: input, expected, and optional angle (deg|rad|grad), mode
+# (exact|approx), float (auto|fixN|sciN). Radians, exact and float=auto are the
+# defaults, as on the device.
+
+# --- integers and precedence ------------------------------------------------
+
+[[case]]
+input = "1+1"
+expected = "2"
+
+[[case]]
+input = "2+3*4"
+expected = "14"
+
+[[case]]
+input = "(2+3)*4"
+expected = "20"
+
+[[case]]
+input = "2(3+4)"
+expected = "14"
+
+[[case]]
+input = "(1+2)(3+4)"
+expected = "21"
+
+[[case]]
+input = "1-2-3"
+expected = "-4"
+
+[[case]]
+input = "8/4/2"
+expected = "1"
+
+[[case]]
+input = "2*3/4"
+expected = "3/2"
+
+[[case]]
+input = "7*8"
+expected = "56"
+
+[[case]]
+input = "144/12"
+expected = "12"
+
+# --- powers -----------------------------------------------------------------
+
+[[case]]
+input = "2^10"
+expected = "1024"
+
+[[case]]
+input = "2^64"
+expected = "18446744073709551616"
+
+[[case]]
+input = "10^0"
+expected = "1"
+
+[[case]]
+input = "0^5"
+expected = "0"
+
+[[case]]
+input = "(-2)^2"
+expected = "4"
+
+[[case]]
+input = "-2^2"
+expected = "-4"
+
+[[case]]
+input = "2^3^2"
+expected = "512"
+
+[[case]]
+input = "2^-3"
+expected = "1/8"
+
+[[case]]
+input = "(1/2)^3"
+expected = "1/8"
+
+# --- fractions --------------------------------------------------------------
+
+[[case]]
+input = "1/3+1/6"
+expected = "1/2"
+
+[[case]]
+input = "2/4"
+expected = "1/2"
+
+[[case]]
+input = "1/2+1/2"
+expected = "1"
+
+[[case]]
+input = "5-7"
+expected = "-2"
+
+[[case]]
+input = "3/4*8/9"
+expected = "2/3"
+
+[[case]]
+input = "1/(1/3)"
+expected = "3"
+
+[[case]]
+input = "(2/3)/(4/9)"
+expected = "3/2"
+
+[[case]]
+input = "3-5/2"
+expected = "1/2"
+
+[[case]]
+input = "1/3-1/3"
+expected = "0"
+
+[[case]]
+input = "5/2"
+expected = "5/2"
+
+[[case]]
+input = "7/6"
+expected = "7/6"
+
+[[case]]
+input = "-3/5"
+expected = "-3/5"
+
+[[case]]
+input = "-(1/2)"
+expected = "-1/2"
+
+# --- decimals are exact -----------------------------------------------------
+
+[[case]]
+input = "0.1+0.2"
+expected = "3/10"
+
+[[case]]
+input = "1.5"
+expected = "3/2"
+
+[[case]]
+input = "2.5"
+expected = "5/2"
+
+[[case]]
+input = "1.5*2"
+expected = "3"
+
+[[case]]
+input = "0.0001"
+expected = "1/10000"
+
+[[case]]
+input = "1.5e-2"
+expected = "3/200"
+
+[[case]]
+input = "2E3"
+expected = "2000"
+
+# --- roots and absolute value ----------------------------------------------
+
+[[case]]
+input = "sqrt(16)"
+expected = "4"
+
+[[case]]
+input = "sqrt(9/4)"
+expected = "3/2"
+
+[[case]]
+input = "sqrt(2)"
+expected = "1.4142135623731"
+
+[[case]]
+input = "abs(-3/2)"
+expected = "3/2"
+
+[[case]]
+input = "abs(7)"
+expected = "7"
+
+# --- exact trigonometry in degrees -----------------------------------------
+
+[[case]]
+input = "sin(0)"
+angle = "deg"
+expected = "0"
+
+[[case]]
+input = "sin(30)"
+angle = "deg"
+expected = "1/2"
+
+[[case]]
+input = "sin(90)"
+angle = "deg"
+expected = "1"
+
+[[case]]
+input = "sin(180)"
+angle = "deg"
+expected = "0"
+
+[[case]]
+input = "sin(390)"
+angle = "deg"
+expected = "1/2"
+
+[[case]]
+input = "cos(0)"
+angle = "deg"
+expected = "1"
+
+[[case]]
+input = "cos(60)"
+angle = "deg"
+expected = "1/2"
+
+[[case]]
+input = "cos(180)"
+angle = "deg"
+expected = "-1"
+
+[[case]]
+input = "cos(270)"
+angle = "deg"
+expected = "0"
+
+[[case]]
+input = "tan(0)"
+angle = "deg"
+expected = "0"
+
+[[case]]
+input = "tan(45)"
+angle = "deg"
+expected = "1"
+
+[[case]]
+input = "sin(45)"
+angle = "deg"
+expected = "0.70710678118655"
+
+# --- the display formats ----------------------------------------------------
+
+[[case]]
+input = "pi"
+expected = "3.1415926535898"
+
+[[case]]
+input = "1/3"
+mode = "approx"
+expected = "0.33333333333333"
+
+[[case]]
+input = "2+2"
+mode = "approx"
+expected = "4."
+
+[[case]]
+input = "sqrt(16)"
+mode = "approx"
+expected = "4."
+
+[[case]]
+input = "pi"
+float = "fix2"
+expected = "3.14"
+
+[[case]]
+input = "2"
+mode = "approx"
+float = "fix2"
+expected = "2.00"
+
+[[case]]
+input = "pi"
+float = "sci3"
+expected = "3.142E0"
+
+[[case]]
+input = "1E13"
+mode = "approx"
+expected = "10000000000000."
+
+[[case]]
+input = "1E14"
+mode = "approx"
+expected = "1.E14"
+
+[[case]]
+input = "1.5E20"
+mode = "approx"
+expected = "1.5E20"
+
+[[case]]
+input = "2.5E-7"
+mode = "approx"
+expected = "2.5E-7"
+
+[[case]]
+input = "-0.5"
+mode = "approx"
+expected = "-0.5"
+
+# --- radians are approximate beyond zero -----------------------------------
+
+[[case]]
+input = "sin(0)"
+expected = "0"
+
+[[case]]
+input = "cos(0)"
+expected = "1"
+
+# --- fixed after review: literals inside tighter contexts -------------------
+
+[[case]]
+input = "1/0.5"
+expected = "2"
+
+[[case]]
+input = "1.25^3"
+expected = "125/64"
+
+[[case]]
+input = "3*0.25"
+expected = "3/4"
+
+[[case]]
+input = "2^0.5"
+expected = "1.4142135623731"
+
+# --- gradians share the degree table ---------------------------------------
+
+[[case]]
+input = "sin(100)"
+angle = "grad"
+expected = "1"
+
+[[case]]
+input = "sin(300)"
+angle = "grad"
+expected = "-1"
+
+[[case]]
+input = "cos(200)"
+angle = "grad"
+expected = "-1"
+
+# --- an approximate zero keeps the dot its origin earned -------------------
+
+[[case]]
+input = "sin(pi-pi)"
+expected = "0."
+
+[[case]]
+input = "pi^0"
+expected = "1."

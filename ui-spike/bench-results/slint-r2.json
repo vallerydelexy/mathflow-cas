@@ -1,0 +1,16 @@
+{
+    "demo":  "slint-r2",
+    "exe_mb":  11.7,
+    "startup_ms":  224,
+    "idle_cpu_pct_of_core":  0,
+    "idle_ws_drift_mb":  0.02,
+    "ws_after_start_mb":  81.4,
+    "private_after_start_mb":  96.5,
+    "peak_ws_mb":  104.2,
+    "private_after_storm_mb":  97.4,
+    "clicks":  300,
+    "storm_wall_ms":  9805,
+    "storm_cpu_ms":  1281.2,
+    "cpu_ms_per_click":  4.27,
+    "cpu_pct_of_core_storm":  13.1
+}

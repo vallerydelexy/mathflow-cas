@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = ["graph-core", "egui-demo", "slint-demo", "nsh-demo"]
+
+[workspace.package]
+edition = "2021"
+
+# One target dir for all three demos: the heavy crates build once.
+[workspace.dependencies]
+graph-core = { path = "graph-core" }

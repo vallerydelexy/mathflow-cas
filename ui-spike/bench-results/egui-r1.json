@@ -1,0 +1,16 @@
+{
+    "demo":  "egui-r1",
+    "exe_mb":  14.7,
+    "startup_ms":  212,
+    "idle_cpu_pct_of_core":  97.81,
+    "idle_ws_drift_mb":  0.15,
+    "ws_after_start_mb":  231.1,
+    "private_after_start_mb":  405.9,
+    "peak_ws_mb":  233.3,
+    "private_after_storm_mb":  406.2,
+    "clicks":  300,
+    "storm_wall_ms":  9597,
+    "storm_cpu_ms":  8890.6,
+    "cpu_ms_per_click":  29.64,
+    "cpu_pct_of_core_storm":  92.6
+}

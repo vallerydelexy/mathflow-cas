@@ -1,0 +1,18 @@
+[package]
+name = "study-calc-value"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The number model of study-calc: exact rationals, approximations, settings and the device's display rules."
+keywords = ["calculator", "rational", "formatting", "nspire"]
+categories = ["mathematics"]
+readme = "README.md"
+
+[dependencies]
+num-bigint = { workspace = true }
+num-rational = { workspace = true }
+num-traits = { workspace = true }
+
+[lints]
+workspace = true

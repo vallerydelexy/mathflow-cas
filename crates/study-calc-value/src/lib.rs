@@ -1,0 +1,457 @@
+//! The number model: what the calculator holds, and how it prints.
+//!
+//! A value is either **exact** (an integer or a fraction, kept as a reduced
+//! rational) or **approximate** (an `f64`, printed to the device's precision).
+//! Exactness is contagious in the device's direction: one approximate operand
+//! makes the whole result approximate.
+//!
+//! ```
+//! use study_calc_value::{format, Number, Settings};
+//!
+//! let sum = Number::exact(1, 3).add(&Number::exact(1, 6));
+//! assert_eq!(format(&sum, &Settings::default()), "1/2");
+//! ```
+
+#![deny(missing_docs)]
+
+use std::fmt;
+
+use num_bigint::BigInt;
+use num_rational::BigRational;
+use num_traits::{Signed, ToPrimitive, Zero};
+
+/// Significant digits an approximate result is printed with (`FloatAuto`).
+pub const SIGNIFICANT_DIGITS: usize = 14;
+
+/// A calculator value.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Number {
+    /// Kept as written: integers and fractions do not round.
+    Exact(BigRational),
+    /// What a float says; printed to [`SIGNIFICANT_DIGITS`].
+    Approx(f64),
+}
+
+/// Why an operation has no value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MathError {
+    /// The divisor was zero.
+    DivisionByZero,
+    /// The operation is outside the real numbers, for now.
+    Domain,
+}
+
+impl fmt::Display for MathError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            MathError::DivisionByZero => "division by zero",
+            MathError::Domain => "domain error",
+        })
+    }
+}
+
+impl std::error::Error for MathError {}
+
+impl Number {
+    /// An exact integer.
+    #[must_use]
+    pub fn integer(value: i64) -> Self {
+        Number::Exact(BigRational::from_integer(BigInt::from(value)))
+    }
+
+    /// An exact fraction, reduced.
+    #[must_use]
+    pub fn exact(numerator: i64, denominator: i64) -> Self {
+        Number::Exact(BigRational::new(
+            BigInt::from(numerator),
+            BigInt::from(denominator),
+        ))
+    }
+
+    /// An exact value from a rational.
+    #[must_use]
+    pub fn rational(value: BigRational) -> Self {
+        Number::Exact(value)
+    }
+
+    /// An approximate value.
+    #[must_use]
+    pub fn approx(value: f64) -> Self {
+        Number::Approx(value)
+    }
+
+    /// Whether this value carries no rounding.
+    #[must_use]
+    pub fn is_exact(&self) -> bool {
+        matches!(self, Number::Exact(_))
+    }
+
+    /// The value as a float, losing exactness if it had any.
+    #[must_use]
+    pub fn to_f64(&self) -> f64 {
+        match self {
+            Number::Exact(rational) => rational.to_f64().unwrap_or(f64::NAN),
+            Number::Approx(value) => *value,
+        }
+    }
+
+    /// Whether the value is exactly zero.
+    #[must_use]
+    pub fn is_zero(&self) -> bool {
+        match self {
+            Number::Exact(rational) => rational.is_zero(),
+            Number::Approx(value) => *value == 0.0,
+        }
+    }
+
+    fn as_f64_pair(&self, other: &Number) -> Option<(f64, f64)> {
+        match (self, other) {
+            (Number::Exact(_), Number::Exact(_)) => None,
+            _ => Some((self.to_f64(), other.to_f64())),
+        }
+    }
+
+    /// Sum, exact while both sides are exact.
+    #[must_use]
+    pub fn add(&self, other: &Number) -> Number {
+        match self.as_f64_pair(other) {
+            Some((a, b)) => Number::Approx(a + b),
+            None => {
+                let (Number::Exact(a), Number::Exact(b)) = (self, other) else {
+                    unreachable!("both sides are exact");
+                };
+                Number::Exact(a + b)
+            }
+        }
+    }
+
+    /// Difference, exact while both sides are exact.
+    #[must_use]
+    pub fn sub(&self, other: &Number) -> Number {
+        self.add(&other.neg())
+    }
+
+    /// Product, exact while both sides are exact.
+    #[must_use]
+    pub fn mul(&self, other: &Number) -> Number {
+        match self.as_f64_pair(other) {
+            Some((a, b)) => Number::Approx(a * b),
+            None => {
+                let (Number::Exact(a), Number::Exact(b)) = (self, other) else {
+                    unreachable!("both sides are exact");
+                };
+                Number::Exact(a * b)
+            }
+        }
+    }
+
+    /// Quotient; fails on a zero divisor.
+    pub fn div(&self, other: &Number) -> Result<Number, MathError> {
+        if other.is_zero() {
+            return Err(MathError::DivisionByZero);
+        }
+        match self.as_f64_pair(other) {
+            Some((a, b)) => Ok(Number::Approx(a / b)),
+            None => {
+                let (Number::Exact(a), Number::Exact(b)) = (self, other) else {
+                    unreachable!("both sides are exact");
+                };
+                Ok(Number::Exact(a / b))
+            }
+        }
+    }
+
+    /// Negation.
+    #[must_use]
+    pub fn neg(&self) -> Number {
+        match self {
+            Number::Exact(rational) => Number::Exact(-rational.clone()),
+            Number::Approx(value) => Number::Approx(-value),
+        }
+    }
+
+    /// Absolute value.
+    #[must_use]
+    pub fn abs(&self) -> Number {
+        match self {
+            Number::Exact(rational) => Number::Exact(rational.abs()),
+            Number::Approx(value) => Number::Approx(value.abs()),
+        }
+    }
+
+    /// `self` raised to an integer power, staying exact when it can.
+    pub fn pow_integer(&self, exponent: i32) -> Result<Number, MathError> {
+        if self.is_zero() && exponent < 0 {
+            return Err(MathError::DivisionByZero);
+        }
+        match self {
+            // Exactness is the base's: an approximate base stays approximate even
+            // for `^ 0`, or the dot the device prints would disappear.
+            Number::Exact(rational) => Ok(Number::Exact(rational.pow(exponent))),
+            Number::Approx(value) => Ok(Number::Approx(value.powi(exponent))),
+        }
+    }
+
+    /// The value as a rational, when it is exact and integral.
+    #[must_use]
+    pub fn as_integer(&self) -> Option<BigInt> {
+        match self {
+            Number::Exact(rational) if rational.is_integer() => Some(rational.numer().clone()),
+            _ => None,
+        }
+    }
+
+    /// The exact ratio behind the value, when there is one.
+    #[must_use]
+    pub fn as_rational(&self) -> Option<&BigRational> {
+        match self {
+            Number::Exact(rational) => Some(rational),
+            Number::Approx(_) => None,
+        }
+    }
+}
+
+/// The unit an angle argument is given in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum AngleUnit {
+    /// Radians: the device's default.
+    #[default]
+    Radian,
+    /// Degrees.
+    Degree,
+    /// Gradians, 400 to the turn.
+    Gradian,
+}
+
+/// Whether a result is kept exact.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum NumberMode {
+    /// Exact while the input is exact, like the device's `Auto`.
+    #[default]
+    Auto,
+    /// Everything through a float, like the device's `Approximate`.
+    Approximate,
+}
+
+/// How many digits a result shows (`FloatAuto`, `Fix n`, `Sci n`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum FloatMode {
+    /// Up to [`SIGNIFICANT_DIGITS`], trimming trailing zeros.
+    #[default]
+    Auto,
+    /// Exactly `n` digits after the point.
+    Fix(u8),
+    /// `n` digits after the point, then an exponent.
+    Sci(u8),
+}
+
+/// The document settings that decide how a value prints.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct Settings {
+    /// Angle unit for trigonometric arguments.
+    pub angle: AngleUnit,
+    /// Whether exact input stays exact.
+    pub mode: NumberMode,
+    /// Digit format.
+    pub float: FloatMode,
+}
+
+impl Settings {
+    /// The device's defaults: radians, exact, `FloatAuto`.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Settings with degrees, keeping everything else at its default.
+    #[must_use]
+    pub fn degrees() -> Self {
+        Self {
+            angle: AngleUnit::Degree,
+            ..Self::default()
+        }
+    }
+
+    /// Settings that force approximate results.
+    #[must_use]
+    pub fn approximate() -> Self {
+        Self {
+            mode: NumberMode::Approximate,
+            ..Self::default()
+        }
+    }
+}
+
+/// Renders `value` as the device's screen would.
+#[must_use]
+pub fn format(value: &Number, settings: &Settings) -> String {
+    match value {
+        Number::Exact(rational) => format_exact(rational),
+        Number::Approx(number) if !number.is_finite() => "undef".to_string(),
+        Number::Approx(number) => match settings.float {
+            FloatMode::Auto => format_auto(*number),
+            FloatMode::Fix(digits) => format!("{number:.*}", usize::from(digits)),
+            FloatMode::Sci(digits) => format_sci(*number, usize::from(digits), false),
+        },
+    }
+}
+
+fn format_exact(rational: &BigRational) -> String {
+    if rational.is_integer() {
+        return rational.numer().to_string();
+    }
+    format!("{}/{}", rational.numer(), rational.denom())
+}
+
+fn format_auto(number: f64) -> String {
+    if number == 0.0 {
+        return "0.".to_string();
+    }
+    let magnitude = number.abs();
+    // Compare magnitudes, not `log10`, which rounds `1e14 - 4 ulp` down to an
+    // exponent of 13 and prints fifteen digits.
+    if magnitude >= 10f64.powi(SIGNIFICANT_DIGITS as i32) || magnitude < 1e-5 {
+        return format_sci(number, SIGNIFICANT_DIGITS - 1, true);
+    }
+    let exponent = magnitude.log10().floor() as i32;
+    // Outside the comfortable range the device switches to an exponent.
+    if exponent >= SIGNIFICANT_DIGITS as i32 || exponent <= -5 {
+        return format_sci(number, SIGNIFICANT_DIGITS - 1, true);
+    }
+    let decimals = (SIGNIFICANT_DIGITS as i32 - 1 - exponent).max(0) as usize;
+    let mut text = format!("{number:.*}", decimals);
+    if text.contains('.') {
+        while text.ends_with('0') {
+            text.pop();
+        }
+    } else {
+        // An approximate whole number keeps a trailing dot, as the device shows it.
+        text.push('.');
+    }
+    text
+}
+
+fn format_sci(number: f64, digits: usize, trim: bool) -> String {
+    let raw = format!("{number:.*e}", digits);
+    let (mantissa, exponent) = match raw.split_once('e') {
+        Some((mantissa, exponent)) => (mantissa.to_string(), exponent.parse::<i32>().unwrap_or(0)),
+        None => (raw, 0),
+    };
+    let mantissa = if trim {
+        let mut trimmed = mantissa;
+        while trimmed.contains('.') && trimmed.ends_with('0') {
+            trimmed.pop();
+        }
+        trimmed
+    } else {
+        mantissa
+    };
+    format!("{mantissa}E{exponent}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn exact(numerator: i64, denominator: i64, settings: &Settings) -> String {
+        format(&Number::exact(numerator, denominator), settings)
+    }
+
+    #[test]
+    fn exact_fractions_stay_fractions() {
+        let settings = Settings::default();
+        assert_eq!(exact(4, 2, &settings), "2");
+        assert_eq!(exact(1, 2, &settings), "1/2");
+        assert_eq!(exact(-3, 5, &settings), "-3/5");
+        assert_eq!(exact(7, 6, &settings), "7/6");
+    }
+
+    #[test]
+    fn exactness_is_contagious() {
+        let settings = Settings::default();
+        let mixed = Number::exact(1, 2).add(&Number::approx(0.25));
+        assert_eq!(format(&mixed, &settings), "0.75");
+        assert!(Number::exact(1, 2).add(&Number::exact(1, 2)).is_exact());
+    }
+
+    #[test]
+    fn approximate_whole_numbers_keep_their_dot() {
+        let settings = Settings::default();
+        assert_eq!(format(&Number::approx(2.0), &settings), "2.");
+        assert_eq!(format(&Number::approx(-0.5), &settings), "-0.5");
+        assert_eq!(format(&Number::approx(0.0), &settings), "0.");
+    }
+
+    #[test]
+    fn auto_prints_fourteen_significant_digits() {
+        let settings = Settings::default();
+        assert_eq!(
+            format(&Number::approx(1.0 / 3.0), &settings),
+            "0.33333333333333"
+        );
+        assert_eq!(
+            format(&Number::approx(std::f64::consts::PI), &settings),
+            "3.1415926535898"
+        );
+    }
+
+    #[test]
+    fn big_and_small_values_use_an_exponent() {
+        let settings = Settings::default();
+        assert_eq!(format(&Number::approx(1.5e20), &settings), "1.5E20");
+        assert_eq!(format(&Number::approx(2.5e-7), &settings), "2.5E-7");
+    }
+
+    #[test]
+    fn fix_and_sci_keep_their_digits() {
+        let fix = Settings {
+            float: FloatMode::Fix(2),
+            ..Settings::default()
+        };
+        assert_eq!(format(&Number::approx(std::f64::consts::PI), &fix), "3.14");
+        assert_eq!(format(&Number::approx(2.0), &fix), "2.00");
+
+        let sci = Settings {
+            float: FloatMode::Sci(3),
+            ..Settings::default()
+        };
+        assert_eq!(
+            format(&Number::approx(std::f64::consts::PI), &sci),
+            "3.142E0"
+        );
+    }
+
+    #[test]
+    fn arithmetic_keeps_fractions_reduced() {
+        let settings = Settings::default();
+        let sum = Number::exact(1, 3).add(&Number::exact(1, 6));
+        assert_eq!(format(&sum, &settings), "1/2");
+        let product = Number::exact(3, 4).mul(&Number::exact(8, 9));
+        assert_eq!(format(&product, &settings), "2/3");
+        let quotient = Number::exact(1, 2)
+            .div(&Number::exact(1, 3))
+            .expect("no zero divisor");
+        assert_eq!(format(&quotient, &settings), "3/2");
+    }
+
+    #[test]
+    fn division_by_zero_is_an_error() {
+        assert_eq!(
+            Number::exact(1, 2).div(&Number::integer(0)),
+            Err(MathError::DivisionByZero)
+        );
+    }
+
+    #[test]
+    fn powers_stay_exact() {
+        let settings = Settings::default();
+        assert_eq!(
+            format(&Number::integer(2).pow_integer(10).unwrap(), &settings),
+            "1024"
+        );
+        assert_eq!(
+            format(&Number::integer(2).pow_integer(-3).unwrap(), &settings),
+            "1/8"
+        );
+    }
+}

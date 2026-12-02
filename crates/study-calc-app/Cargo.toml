@@ -1,0 +1,27 @@
+[package]
+name = "study-calc-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The study-calc binary: a terminal entry line for the engine."
+keywords = ["calculator", "cli", "nspire"]
+categories = ["command-line-utilities"]
+readme = "README.md"
+publish = false
+
+[[bin]]
+name = "study-calc"
+path = "src/main.rs"
+
+[dependencies]
+study-calc-eval = { workspace = true }
+study-calc-parse = { workspace = true }
+study-calc-value = { workspace = true }
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = { workspace = true }
+
+[lints]
+workspace = true

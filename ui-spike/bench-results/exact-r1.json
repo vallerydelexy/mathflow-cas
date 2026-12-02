@@ -1,0 +1,16 @@
+{
+    "demo":  "exact-r1",
+    "exe_mb":  41.4,
+    "startup_ms":  135,
+    "idle_cpu_pct_of_core":  0,
+    "idle_ws_drift_mb":  0.02,
+    "ws_after_start_mb":  63,
+    "private_after_start_mb":  47.1,
+    "peak_ws_mb":  73.9,
+    "private_after_storm_mb":  81.2,
+    "clicks":  300,
+    "storm_wall_ms":  9687,
+    "storm_cpu_ms":  2140.6,
+    "cpu_ms_per_click":  7.14,
+    "cpu_pct_of_core_storm":  22.1
+}

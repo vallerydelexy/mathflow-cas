@@ -1,0 +1,21 @@
+[package]
+name = "study-calc-eval"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Evaluation for study-calc: the function library, modes and exactness rules that turn an expression into a value."
+keywords = ["calculator", "evaluator", "nspire", "math"]
+categories = ["mathematics"]
+readme = "README.md"
+
+[dependencies]
+num-bigint = { workspace = true }
+num-integer = { workspace = true }
+num-rational = { workspace = true }
+num-traits = { workspace = true }
+study-calc-parse = { workspace = true }
+study-calc-value = { workspace = true }
+
+[lints]
+workspace = true

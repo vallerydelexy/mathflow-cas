@@ -1,0 +1,16 @@
+{
+    "demo":  "nsh-r2",
+    "exe_mb":  42.5,
+    "startup_ms":  162,
+    "idle_cpu_pct_of_core":  0,
+    "idle_ws_drift_mb":  0.12,
+    "ws_after_start_mb":  49.7,
+    "private_after_start_mb":  32.8,
+    "peak_ws_mb":  52.4,
+    "private_after_storm_mb":  40.3,
+    "clicks":  300,
+    "storm_wall_ms":  9810,
+    "storm_cpu_ms":  1265.6,
+    "cpu_ms_per_click":  4.22,
+    "cpu_pct_of_core_storm":  12.9
+}

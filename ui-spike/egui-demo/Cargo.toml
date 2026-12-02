@@ -1,0 +1,9 @@
+[package]
+name = "egui-demo"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+graph-core = { workspace = true }
+eframe = "0.38"
+egui = "0.38"

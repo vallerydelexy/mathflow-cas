@@ -1,0 +1,19 @@
+[package]
+name = "study-calc-parse"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The entry grammar of study-calc: TI-Nspire precedence, implicit multiplication and two-dimensional math templates."
+keywords = ["calculator", "parser", "nspire", "math"]
+categories = ["parser-implementations"]
+readme = "README.md"
+
+[dependencies]
+num-bigint = { workspace = true }
+num-rational = { workspace = true }
+num-traits = { workspace = true }
+study-calc-value = { workspace = true }
+
+[lints]
+workspace = true

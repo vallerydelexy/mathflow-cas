@@ -1,0 +1,8 @@
+exact: Exact checkout: D:\Documents\Projects\intanm\exact at 21f6836d4
+   Compiling exact-ink v0.1.0 (D:\Documents\Projects\intanm\exact\host\ink)
+   Compiling exact-demo-data v0.1.0 (D:\Documents\Projects\intanm\calc\ui-spike\exact-demo\data)
+   Compiling exact-demo-windows v0.1.0 (D:\Documents\Projects\intanm\calc\ui-spike\exact-demo\.exact\shells\windows)
+   Compiling exact-painted v0.1.0 (D:\Documents\Projects\intanm\exact\host\painted)
+   Compiling exact-windows v0.1.0 (D:\Documents\Projects\intanm\exact\host\windows)
+    Finished `gpu-dev` profile [optimized] target(s) in 11.46s
+Windows: D:\Documents\Projects\intanm\calc\ui-spike\exact-demo\dist-windows\GraphSpike.exe

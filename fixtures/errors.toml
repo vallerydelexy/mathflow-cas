@@ -1,0 +1,107 @@
+# Error cases: the input must be refused, with a message containing `error`.
+# A refusal is a value the engine returns, never a panic.
+
+[[case]]
+input = "1/0"
+error = "division by zero"
+
+[[case]]
+input = "0^-1"
+error = "division by zero"
+
+[[case]]
+input = "1/(2-2)"
+error = "division by zero"
+
+[[case]]
+input = "sqrt(-1)"
+error = "domain error"
+
+[[case]]
+input = "nope(3)"
+error = "unknown function: nope"
+
+[[case]]
+input = "x+1"
+error = "unknown name: x"
+
+[[case]]
+input = "sin()"
+error = "takes 1 argument"
+
+[[case]]
+input = "sin(1,2)"
+error = "takes 1 argument"
+
+[[case]]
+input = "(1+2"
+error = "syntax error"
+
+[[case]]
+input = "1+"
+error = "syntax error"
+
+[[case]]
+input = "*3"
+error = "syntax error"
+
+[[case]]
+input = "2^"
+error = "syntax error"
+
+[[case]]
+input = "#"
+error = "unexpected '#'"
+
+# --- trigonometry at a pole -------------------------------------------------
+
+[[case]]
+input = "tan(90)"
+angle = "deg"
+error = "domain error"
+
+[[case]]
+input = "tan(270)"
+angle = "deg"
+error = "domain error"
+
+[[case]]
+input = "tan(-90)"
+angle = "deg"
+error = "domain error"
+
+# --- juxtaposed literals are not a product ---------------------------------
+
+[[case]]
+input = "2 3"
+error = "syntax error"
+
+[[case]]
+input = "(1+2)3"
+error = "syntax error"
+
+# --- typed input cannot ask for a bignum that never ends -------------------
+
+[[case]]
+input = "1e9999999999"
+error = "overflow"
+
+[[case]]
+input = "1E-2147483648"
+error = "overflow"
+
+[[case]]
+input = "2^2147483647"
+error = "overflow"
+
+[[case]]
+input = "9^9^9"
+error = "overflow"
+
+[[case]]
+input = "0^-0.5"
+error = "overflow"
+
+[[case]]
+input = "(1+1+1+1+1+1+1+1+1+1"
+error = "syntax error"

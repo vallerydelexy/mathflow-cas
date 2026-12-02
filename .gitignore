@@ -1,0 +1,6 @@
+target/
+.oracle/
+ui-spike/shots/
+ui-spike/exact-demo/target/
+ui-spike/exact-demo/dist-windows/
+ui-spike/exact-demo/.exact/

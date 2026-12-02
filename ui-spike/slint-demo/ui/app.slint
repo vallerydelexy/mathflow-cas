@@ -1,0 +1,54 @@
+import { Button, VerticalBox } from "std-widgets.slint";
+
+export component AppWindow inherits Window {
+    title: "Slint - random graph";
+    width: 860px;
+    height: 640px;
+    background: #0f1115;
+
+    in property <string> grid: "";
+    in property <string> curve: "";
+    in property <string> label: "";
+    callback randomize();
+
+    VerticalBox {
+        padding: 12px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: center;
+            Button {
+                text: "Randomize";
+                width: 120px;
+                height: 34px;
+                clicked => { root.randomize(); }
+            }
+            Text {
+                text: root.label;
+                color: #9aa4b2;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle {
+            width: 800px;
+            height: 500px;
+            background: #0f1115;
+            border-color: #2a2f3a;
+            border-width: 1px;
+            clip: true;
+
+            Path {
+                stroke: #2a2f3a;
+                stroke-width: 1px;
+                commands: root.grid;
+            }
+            Path {
+                stroke: #4da3ff;
+                stroke-width: 2px;
+                commands: root.curve;
+            }
+        }
+    }
+}
