@@ -111,6 +111,17 @@ pub fn evaluate_str(input: &str, settings: &Settings) -> Result<Number, EvalErro
     evaluate(&expression, settings)
 }
 
+/// Parses `input` and evaluates it, letting an algebra system answer the commands
+/// it offers: `factor(x^2-1)`, `solve(x^2-4=0)` and the calculus signs.
+pub fn evaluate_input(
+    input: &str,
+    settings: &Settings,
+    system: &mut dyn Cas,
+) -> Result<Number, EvalError> {
+    let expression = parse(input).map_err(|error| EvalError::Syntax(error.to_string()))?;
+    evaluate_with(&expression, settings, system)
+}
+
 /// Evaluates with an algebra system on hand, so `factor(x^2-1)` typed at the
 /// entry line works like the device's menu command.
 ///

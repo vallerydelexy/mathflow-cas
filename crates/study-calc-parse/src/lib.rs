@@ -138,12 +138,14 @@ fn lex(input: &str) -> Result<Vec<Token>, ParseError> {
                 index += 1;
             }
             // The device's calculus signs are the commands they name.
+            // The signs stay signs: the evaluator maps them, so a bare `sum(...)`
+            // stays the list function while `Σ(...)` is the sum range.
             '∫' => {
-                tokens.push(Token::Name("integrate".to_string()));
+                tokens.push(Token::Name("∫".to_string()));
                 index += 1;
             }
             'Σ' | '∑' => {
-                tokens.push(Token::Name("sum".to_string()));
+                tokens.push(Token::Name("Σ".to_string()));
                 index += 1;
             }
             '√' => {

@@ -271,16 +271,20 @@ expected = "{3., 2.}"
 
 [[case]]
 input = "∫(x^2,x,0,1)"
+cas = true
 expected = "1/3"
 
 [[case]]
 input = "Σ(k,k,1,10)"
+cas = true
 expected = "55"
 
 [[case]]
 input = "Σ(k^2,k,1,4)"
+cas = true
 expected = "30"
 
 [[case]]
 input = "∫(x,x,0,2)"
+cas = true
 expected = "2"

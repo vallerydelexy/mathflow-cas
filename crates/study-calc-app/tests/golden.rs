@@ -5,7 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
-use study_calc_eval::evaluate_str;
+use study_calc_eval::{evaluate_input, evaluate_str};
+use study_calc_giac::Giac;
 use study_calc_parse::parse;
 use study_calc_value::{format, AngleUnit, FloatMode, NumberMode, Settings};
 
@@ -24,6 +25,9 @@ struct Case {
     /// When set, the input must fail and the message must contain this text.
     #[serde(default)]
     error: Option<String>,
+    /// This case is answered by the algebra system, so it is skipped without one.
+    #[serde(default)]
+    cas: bool,
     angle: Option<String>,
     mode: Option<String>,
     float: Option<String>,
@@ -95,7 +99,15 @@ fn fixtures_hold() {
         for case in parsed.case {
             checked += 1;
             let settings = case.settings();
-            let outcome = evaluate_str(&case.input, &settings);
+            let outcome = if case.cas {
+                match Giac::discover() {
+                    Ok(mut system) => evaluate_input(&case.input, &settings, &mut system),
+                    // No Xcas on this machine: the case is not checked, not failed.
+                    Err(_) => continue,
+                }
+            } else {
+                evaluate_str(&case.input, &settings)
+            };
 
             match (case.error.as_deref(), outcome) {
                 (Some(wanted), Err(error)) => {
@@ -128,7 +140,11 @@ fn fixtures_hold() {
                         continue;
                     }
                     // The corpus also guards the printing contract: what the
-                    // parser prints must mean what was typed.
+                    // parser prints must mean what was typed. A command answered
+                    // by the algebra system prints as a call, so it is exempt.
+                    if case.cas {
+                        continue;
+                    }
                     let Ok(expression) = parse(&case.input) else {
                         continue;
                     };

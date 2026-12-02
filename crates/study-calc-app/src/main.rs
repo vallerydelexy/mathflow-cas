@@ -11,9 +11,8 @@ use std::io::{self, BufRead, Write};
 use std::process::ExitCode;
 
 use study_calc_cas::{Answer, Cas, Command, Request};
-use study_calc_eval::{evaluate_str, evaluate_with};
+use study_calc_eval::{evaluate_input, evaluate_str};
 use study_calc_giac::Giac;
-use study_calc_parse::parse;
 use study_calc_value::{format, AngleUnit, FloatMode, NumberMode, Settings};
 
 const HELP: &str = "\
@@ -229,48 +228,48 @@ fn run_all(expressions: &[String], settings: &Settings) -> ExitCode {
 /// entry line go to it; without one they are unknown names, as on a CAS-less
 /// device.
 fn show(input: &str, settings: &Settings) -> bool {
-    // A CAS command takes its argument as written: `solve(x^2-4=0, x)` has an `=`
-    // our entry grammar does not read, and the algebra system expects it.
-    let answer = match (cas_entry(input), Giac::discover()) {
-        (Some((command, body)), Ok(mut system)) => {
-            let arguments = split_arguments(body);
-            let (text, variable, bounds) = match (command.takes_variable(), arguments.len()) {
-                // `integrate(expr, x, low, high)` and `Σ(expr, k, low, high)`.
-                (true, 4) => (
-                    arguments[0],
-                    Some(arguments[1]),
-                    Some((arguments[2], arguments[3])),
-                ),
-                (true, 2..=3) => (arguments[0], Some(arguments[1]), None),
-                (true, _) => (body.trim(), Some("x"), None),
-                (false, _) => (body.trim(), None, None),
-            };
-            system
-                .run(Request {
-                    command,
-                    input: text,
-                    variable,
-                    bounds,
-                })
-                .map(|answer| match answer {
-                    Answer::Value(value) => value,
-                    Answer::Symbolic(symbol) => {
-                        study_calc_value::Number::Symbolic(Box::new(symbol))
-                    }
-                })
-                .map_err(|error| error.to_string())
-        }
-        _ => match Giac::discover() {
-            Ok(mut system) => {
-                parse(input)
-                    .map_err(|error| error.to_string())
-                    .and_then(|expression| {
-                        evaluate_with(&expression, settings, &mut system)
-                            .map_err(|error| error.to_string())
-                    })
+    // A command's argument goes to the algebra system as written: `solve(x^2-4=0)`
+    // has an `=` our entry grammar does not read.
+    if let (Some((command, body)), Ok(mut system)) = (cas_entry(input), Giac::discover()) {
+        let arguments = split_arguments(body);
+        let (text, variable, bounds) = match (command.takes_variable(), arguments.len()) {
+            (true, 4) => (
+                arguments[0],
+                Some(arguments[1]),
+                Some((arguments[2], arguments[3])),
+            ),
+            (true, 2..=3) => (arguments[0], Some(arguments[1]), None),
+            (true, _) => (body.trim(), Some("x"), None),
+            (false, _) => (body.trim(), None, None),
+        };
+        let answer = system.run(Request {
+            command,
+            input: text,
+            variable,
+            bounds,
+        });
+        return match answer {
+            Ok(Answer::Value(value)) => {
+                let _ = writeln!(io::stdout().lock(), "{}", format(&value, settings));
+                true
             }
-            Err(_) => evaluate_str(input, settings).map_err(|error| error.to_string()),
-        },
+            Ok(Answer::Symbolic(symbol)) => {
+                let _ = writeln!(io::stdout().lock(), "{symbol}");
+                true
+            }
+            Err(error) => {
+                let _ = writeln!(io::stderr().lock(), "{error}");
+                false
+            }
+        };
+    }
+    let answer = match Giac::discover() {
+        Ok(mut system) => {
+            evaluate_input(input, settings, &mut system).map_err(|error| error.to_string())
+        }
+        // Without an algebra system the engine still answers arithmetic; the
+        // CAS commands are unknown names, as they are on a CAS-less device.
+        Err(_) => evaluate_str(input, settings).map_err(|error| error.to_string()),
     };
     match answer {
         Ok(value) => {
@@ -279,8 +278,6 @@ fn show(input: &str, settings: &Settings) -> bool {
             true
         }
         Err(error) => {
-            // The device puts its wording on the screen: `undef`, or the quoted
-            // non-real message. Syntax and name errors are ours to phrase.
             let _ = writeln!(io::stderr().lock(), "{error}");
             false
         }
