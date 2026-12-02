@@ -415,6 +415,9 @@ Still open, in the order they will bite:
   typed input like `1e999999999` / `9^9^9` hanging on big-int powers (now capped,
   with an `overflow` error). Display assumptions are still unverified against a
   device — an oracle pass is pending.
+- **2026-12-03 — regression and list operators.** `LinReg` (slope, intercept,
+  r²), `QuadReg`, `ExpReg` by least squares on the normal equations, plus `sortA`
+  and `augment`. `LinReg({1,2,3},{3,5,7})` → `{2., 1., 1.}`, a perfect fit.
 - **2026-12-03 — distributions.** `normPdf`, `normCdf` (one arg, two args, or
   low/high/μ/σ), `binomPdf`, `chi2Cdf` and `tcdf`, on `erf` (normalised so
   `erf(0)` is exactly 0), a regularized gamma (series and continued fraction) and

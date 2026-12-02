@@ -244,3 +244,25 @@ expected = "0.950006097025"
 [[case]]
 input = "tcdf(2.228,10)"
 expected = "0.974994114091"
+
+# --- list operators and regression ---------------------------------------
+
+[[case]]
+input = "sortA({3,1,2})"
+expected = "{1, 2, 3}"
+
+[[case]]
+input = "augment({1,2},{3})"
+expected = "{1, 2, 3}"
+
+[[case]]
+input = "LinReg({1,2,3},{3,5,7})"
+expected = "{2., 1., 1.}"
+
+[[case]]
+input = "QuadReg({0,1,2},{0,1,4})"
+expected = "{1., 0., 0.}"
+
+[[case]]
+input = "ExpReg({0,1,2},{3,6,12})"
+expected = "{3., 2.}"

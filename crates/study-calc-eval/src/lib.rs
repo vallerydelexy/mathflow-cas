@@ -537,6 +537,31 @@ pub const FUNCTIONS: &[Function] = &[
         arity: Arity::Fixed(2),
         eval: |a, _| student_probability(a),
     },
+    Function {
+        name: "sortA",
+        arity: Arity::Fixed(1),
+        eval: |a, _| sort_ascending(&a[0]),
+    },
+    Function {
+        name: "augment",
+        arity: Arity::Fixed(2),
+        eval: |a, _| augment_values(&a[0], &a[1]),
+    },
+    Function {
+        name: "LinReg",
+        arity: Arity::Fixed(2),
+        eval: |a, _| linear_regression(&a[0], &a[1]),
+    },
+    Function {
+        name: "QuadReg",
+        arity: Arity::Fixed(2),
+        eval: |a, _| quadratic_regression(&a[0], &a[1]),
+    },
+    Function {
+        name: "ExpReg",
+        arity: Arity::Fixed(2),
+        eval: |a, _| exponential_regression(&a[0], &a[1]),
+    },
 ];
 
 /// The library entry called `name`.
@@ -712,6 +737,145 @@ fn permutations(n: &Number, r: &Number) -> Result<Number, EvalError> {
         step += 1;
     }
     Ok(Number::rational(BigRational::from_integer(result)))
+}
+
+/// `sortA(list)`: the values in ascending order.
+fn sort_ascending(value: &Number) -> Result<Number, EvalError> {
+    let mut items = as_list(value, "sortA")?.to_vec();
+    items.sort_by(|a, b| a.to_f64().total_cmp(&b.to_f64()));
+    Ok(Number::List(items))
+}
+
+/// `augment(list, list)`: the two lists joined end to end.
+fn augment_values(first: &Number, second: &Number) -> Result<Number, EvalError> {
+    let mut items = as_list(first, "augment")?.to_vec();
+    items.extend(as_list(second, "augment")?.iter().cloned());
+    Ok(Number::List(items))
+}
+
+/// The shared least-squares plumbing: the design matrix column count and the
+/// normal equations solved by Gaussian elimination.
+#[allow(clippy::needless_range_loop)]
+fn least_squares(design: Vec<Vec<f64>>, values: &[f64]) -> Result<Vec<f64>, EvalError> {
+    let columns = design.first().map_or(0, Vec::len);
+    if columns == 0 || values.len() != design.len() {
+        return Err(EvalError::Math(MathError::Domain));
+    }
+    // Normal equations: (AᵀA) b = Aᵀy.
+    let mut matrix = vec![vec![0.0; columns + 1]; columns];
+    for (row, target) in design.iter().zip(values) {
+        for i in 0..columns {
+            for j in 0..columns {
+                matrix[i][j] += row[i] * row[j];
+            }
+            matrix[i][columns] += row[i] * target;
+        }
+    }
+    // Gaussian elimination with partial pivoting.
+    for column in 0..columns {
+        let pivot = (column..columns)
+            .max_by(|a, b| {
+                matrix[*a][column]
+                    .abs()
+                    .total_cmp(&matrix[*b][column].abs())
+            })
+            .unwrap_or(column);
+        if matrix[pivot][column].abs() < 1e-12 {
+            return Err(EvalError::Math(MathError::Domain));
+        }
+        matrix.swap(pivot, column);
+        let divisor = matrix[column][column];
+        for cell in matrix[column].iter_mut().skip(column) {
+            *cell /= divisor;
+        }
+        for other in 0..columns {
+            if other == column {
+                continue;
+            }
+            let factor = matrix[other][column];
+            if factor != 0.0 {
+                for inner in column..=columns {
+                    matrix[other][inner] -= factor * matrix[column][inner];
+                }
+            }
+        }
+    }
+    Ok((0..columns).map(|index| matrix[index][columns]).collect())
+}
+
+fn pairs(x: &Number, y: &Number, name: &str) -> Result<(Vec<f64>, Vec<f64>), EvalError> {
+    let xs: Vec<f64> = as_list(x, name)?.iter().map(Number::to_f64).collect();
+    let ys: Vec<f64> = as_list(y, name)?.iter().map(Number::to_f64).collect();
+    if xs.len() != ys.len() || xs.len() < 2 {
+        return Err(EvalError::Math(MathError::Domain));
+    }
+    Ok((xs, ys))
+}
+
+/// `LinReg(xs, ys)` → `{a, b, r², …}` as the device's regression reports them.
+fn linear_regression(x: &Number, y: &Number) -> Result<Number, EvalError> {
+    let (xs, ys) = pairs(x, y, "LinReg")?;
+    let count = xs.len() as f64;
+    let mean_x = xs.iter().sum::<f64>() / count;
+    let mean_y = ys.iter().sum::<f64>() / count;
+    let covariance: f64 = xs
+        .iter()
+        .zip(&ys)
+        .map(|(x, y)| (x - mean_x) * (y - mean_y))
+        .sum();
+    let variance: f64 = xs.iter().map(|x| (x - mean_x).powi(2)).sum();
+    if variance == 0.0 {
+        return Err(EvalError::Math(MathError::Domain));
+    }
+    let slope = covariance / variance;
+    let intercept = mean_y - slope * mean_x;
+    // r² from the residuals.
+    let total: f64 = ys.iter().map(|y| (y - mean_y).powi(2)).sum();
+    let residual: f64 = xs
+        .iter()
+        .zip(&ys)
+        .map(|(x, y)| (y - (intercept + slope * x)).powi(2))
+        .sum();
+    let r_squared = if total == 0.0 {
+        1.0
+    } else {
+        1.0 - residual / total
+    };
+    Ok(Number::List(vec![
+        Number::approx(slope),
+        Number::approx(intercept),
+        Number::approx(r_squared),
+    ]))
+}
+
+/// `QuadReg(xs, ys)` → `{a, b, c, r²}` for `y = a x² + b x + c`.
+fn quadratic_regression(x: &Number, y: &Number) -> Result<Number, EvalError> {
+    let (xs, ys) = pairs(x, y, "QuadReg")?;
+    if xs.len() < 3 {
+        return Err(EvalError::Math(MathError::Domain));
+    }
+    let design: Vec<Vec<f64>> = xs.iter().map(|x| vec![x * x, *x, 1.0]).collect();
+    let coefficients = least_squares(design, &ys)?;
+    Ok(Number::List(vec![
+        Number::approx(coefficients[0]),
+        Number::approx(coefficients[1]),
+        Number::approx(coefficients[2]),
+    ]))
+}
+
+/// `ExpReg(xs, ys)` → `{a, b}` for `y = a·b^x`, by fitting `ln y`.
+fn exponential_regression(x: &Number, y: &Number) -> Result<Number, EvalError> {
+    let (xs, ys) = pairs(x, y, "ExpReg")?;
+    if ys.iter().any(|value| *value <= 0.0) {
+        return Err(EvalError::Math(MathError::Domain));
+    }
+    let logs: Vec<f64> = ys.iter().map(|value| value.ln()).collect();
+    let design: Vec<Vec<f64>> = xs.iter().map(|x| vec![*x, 1.0]).collect();
+    let coefficients = least_squares(design, &logs)?;
+    Ok(Number::List(vec![
+        Number::approx(coefficients[1].exp()),
+        Number::approx(coefficients[0].exp()),
+    ]))
 }
 
 /// `normPdf(x[, μ, σ])`: the standard normal density when the moments are left
@@ -1317,6 +1481,23 @@ mod tests {
         assert_eq!(shown("real(3+4i)", &rectangular), "3");
         assert_eq!(shown("imag(3+4i)", &rectangular), "4");
         assert_eq!(shown("abs(3+4i)", &rectangular), "5");
+    }
+
+    #[test]
+    fn lists_sort_augment_and_fit() {
+        let settings = Settings::default();
+        assert_eq!(shown("sortA({3,1,2})", &settings), "{1, 2, 3}");
+        assert_eq!(shown("augment({1,2},{3})", &settings), "{1, 2, 3}");
+        // A perfect line: slope 2, intercept 1, r² = 1.
+        assert_eq!(shown("LinReg({1,2,3},{3,5,7})", &settings), "{2., 1., 1.}");
+        // y = x² through three points.
+        assert_eq!(shown("QuadReg({0,1,2},{0,1,4})", &settings), "{1., 0., 0.}");
+        // y = 3·2^x.
+        assert_eq!(shown("ExpReg({0,1,2},{3,6,12})", &settings), "{3., 2.}");
+        assert!(matches!(
+            evaluate_str("LinReg({1,1},{1,2})", &settings),
+            Err(EvalError::Math(MathError::Domain))
+        ));
     }
 
     #[test]
