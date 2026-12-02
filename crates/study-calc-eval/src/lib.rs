@@ -135,6 +135,24 @@ pub fn evaluate_with(
     if let Expr::Call(name, args) = expression {
         if let Some(command) = cas_command(name) {
             let text: Vec<String> = args.iter().map(ToString::to_string).collect();
+            // `lim(f, x, a)` carries a point instead of bounds.
+            if command == Command::Limit {
+                let input = text.first().cloned().unwrap_or_default();
+                let variable = text.get(1).cloned().unwrap_or_else(|| "x".to_string());
+                let point = text.get(2).cloned().unwrap_or_else(|| "0".to_string());
+                let request = Request {
+                    command,
+                    input: &input,
+                    variable: Some(variable.as_str()),
+                    bounds: None,
+                    point: Some(point.as_str()),
+                };
+                return match system.run(request) {
+                    Ok(Answer::Value(value)) => Ok(value),
+                    Ok(Answer::Symbolic(symbol)) => Ok(Number::Symbolic(Box::new(symbol))),
+                    Err(error) => Err(EvalError::Cas(error.to_string())),
+                };
+            }
             let (input, variable, low, high) = match (command.takes_variable(), text.len()) {
                 // A definite integral or a sum names its bounds.
                 (true, 4) => (
@@ -170,6 +188,7 @@ pub fn evaluate_with(
                     None
                 },
                 bounds,
+                point: None,
             };
             return match system.run(request) {
                 Ok(Answer::Value(value)) => Ok(value),
@@ -187,6 +206,7 @@ fn cas_command(name: &str) -> Option<Command> {
     match name {
         "∫" => return Some(Command::Integrate),
         "Σ" | "∑" => return Some(Command::Sum),
+        "∏" | "Π" => return Some(Command::Product),
         _ => {}
     }
     // A bare name routes to the CAS only when the evaluator has no such function,
@@ -622,6 +642,11 @@ pub const FUNCTIONS: &[Function] = &[
         eval: |a, _| binomial_probability(a),
     },
     Function {
+        name: "invNorm",
+        arity: Arity::Range(1, 3),
+        eval: |a, _| inverse_normal(a),
+    },
+    Function {
         name: "chi2Cdf",
         arity: Arity::Fixed(2),
         eval: |a, _| chi_square_probability(a),
@@ -1002,6 +1027,17 @@ fn normal_probability(args: &[Number]) -> Result<Number, EvalError> {
             approximate(stats(high, mean, deviation) - stats(low, mean, deviation))
         }
     }
+}
+
+/// `invNorm(area[, μ, σ])`: the value the curve leaves that much area below.
+fn inverse_normal(args: &[Number]) -> Result<Number, EvalError> {
+    let area = args[0].to_f64();
+    let mean = args.get(1).map_or(0.0, Number::to_f64);
+    let deviation = args.get(2).map_or(1.0, Number::to_f64);
+    if !(0.0..1.0).contains(&area) || deviation <= 0.0 {
+        return Err(EvalError::Math(MathError::Domain));
+    }
+    approximate(study_calc_value::stats::normal_inv(area, mean, deviation))
 }
 
 /// `binomPdf(n, p, k)`: exact in its combinatorics, decimal in its probability.
@@ -1599,7 +1635,7 @@ mod tests {
         let settings = Settings::default();
         assert_eq!(shown("normPdf(0)", &settings), "0.398942280401");
         assert_eq!(shown("normCdf(0)", &settings), "0.5");
-        assert_eq!(shown("normCdf(1.96)", &settings), "0.975002173867");
+        assert_eq!(shown("normCdf(1.96)", &settings), "0.975002104852");
         assert_eq!(shown("binomPdf(3,0.5,5)", &settings), "0.3125");
         assert_eq!(shown("chi2Cdf(7.815,3)", &settings), "0.950006097025");
         assert_eq!(shown("tcdf(2.228,10)", &settings), "0.974994114091");

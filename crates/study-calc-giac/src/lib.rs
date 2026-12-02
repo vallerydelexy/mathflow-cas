@@ -132,7 +132,8 @@ impl Cas for Giac {
 
 /// The Giac call for a request.
 fn command_expression(request: Request<'_>) -> String {
-    let input = request.input;
+    // Giac writes a matrix as nested lists; ours is rows separated by `;`.
+    let input = &giac_matrix(request.input).unwrap_or_else(|| request.input.to_string());
     match request.command {
         Command::Simplify => format!("simplify({input})"),
         Command::Expand => format!("expand({input})"),
@@ -147,6 +148,26 @@ fn command_expression(request: Request<'_>) -> String {
             ),
             None => format!("integrate({input}, {})", request.variable.unwrap_or("x")),
         },
+        Command::Product => match request.bounds {
+            Some((low, high)) => format!(
+                "product({input}, {0}={low}..{high})",
+                request.variable.unwrap_or("k")
+            ),
+            None => format!("product({input}, {})", request.variable.unwrap_or("k")),
+        },
+        Command::Seq => match request.bounds {
+            Some((low, high)) => format!(
+                "seq({input}, {0}={low}..{high})",
+                request.variable.unwrap_or("k")
+            ),
+            None => format!("seq({input}, {})", request.variable.unwrap_or("k")),
+        },
+        Command::Limit => format!(
+            "limit({input}, {}, {})",
+            request.variable.unwrap_or("x"),
+            request.point.unwrap_or("0")
+        ),
+        Command::Eigenvals => format!("eigenvals({input})"),
         // Giac writes a range with `=`, which is why this is not `sum(f, k)`.
         Command::Sum => match request.bounds {
             Some((low, high)) => format!(
@@ -192,6 +213,23 @@ fn parse_reply(reply: &str) -> Result<Answer, CasError> {
         return Err(CasError::Failed(reply.to_string()));
     }
     let normalised = normalise(text);
+    // `seq` answers `1,4,9`: the values of a list, without the constructor.
+    if has_top_level_comma(&normalised) {
+        let items = split_top_level(&normalised);
+        if items.len() > 1 {
+            let mut values = Vec::with_capacity(items.len());
+            for item in items {
+                match parse_reply(item)? {
+                    Answer::Value(value) => values.push(value),
+                    // An element the device keeps symbolic stays a symbol here.
+                    Answer::Symbolic(expression) => {
+                        values.push(Number::Symbolic(Box::new(expression)));
+                    }
+                }
+            }
+            return Ok(Answer::Value(Number::List(values)));
+        }
+    }
     let expression = parse(&normalised).map_err(|_| CasError::Unparsed(reply.to_string()))?;
 
     // A reply that evaluates to a number is a value the calculator can show
@@ -200,6 +238,43 @@ fn parse_reply(reply: &str) -> Result<Answer, CasError> {
         Ok(Number::Symbolic(_)) | Err(_) => Ok(Answer::Symbolic(expression)),
         Ok(value) => Ok(Answer::Value(value)),
     }
+}
+
+fn has_top_level_comma(text: &str) -> bool {
+    split_top_level(text).len() > 1
+}
+
+/// Splits on commas that are not inside brackets or braces.
+fn split_top_level(text: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut depth = 0_i32;
+    let mut start = 0;
+    for (index, character) in text.char_indices() {
+        match character {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            ',' if depth == 0 => {
+                parts.push(text[start..index].trim());
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(text[start..].trim());
+    parts
+}
+
+/// Our matrix `[1, 2; 3, 4]` as Giac writes it, `[[1,2],[3,4]]`.
+fn giac_matrix(input: &str) -> Option<String> {
+    let inner = input.strip_prefix('[')?.strip_suffix(']')?;
+    if !inner.contains(';') {
+        return None;
+    }
+    let rows: Vec<String> = inner
+        .split(';')
+        .map(|row| format!("[{}]", row.trim()))
+        .collect();
+    Some(format!("[{}]", rows.join(",")))
 }
 
 /// Giac's spelling to ours: its list constructor is written `list[...]`.
@@ -288,6 +363,7 @@ mod tests {
             input: "1/3+1/6",
             variable: None,
             bounds: None,
+            point: None,
         });
         assert_eq!(answer, Ok(Answer::Value(Number::exact(1, 2))));
     }
@@ -304,6 +380,7 @@ mod tests {
                 input: "pi",
                 variable: None,
                 bounds: None,
+                point: None,
             })
             .expect("approx answers");
         let Answer::Value(number) = answer else {
@@ -324,6 +401,7 @@ mod tests {
             input: "x^2",
             variable: None,
             bounds: None,
+            point: None,
         });
         assert!(matches!(answer, Err(CasError::Failed(_))));
     }

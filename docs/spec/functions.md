@@ -8,7 +8,7 @@ there yet. Nothing here is silently missing — an unimplemented name answers
 Measured conventions are marked **M** (checked on the device, see
 `display.md`); **A** means "assumed, needs an oracle pass".
 
-## Implemented (60 + entry commands)
+## Implemented (61 + entry commands)
 
 | Family | Names | Exactness |
 | --- | --- | --- |
@@ -22,11 +22,11 @@ Measured conventions are marked **M** (checked on the device, see
 | Aggregates | `min` `max` (variadic) | keeps the winning argument's exactness |
 | Complex | `i` `conj` `real` `imag` `arg` `abs` | exact parts (`i^2` is `-1`, `abs(3+4i)` is `5`); only where Complex Format allows it **M** |
 | Lists | `dim` `sum` `product` `mean` `median` `stdev`, and `{…}` literals | elementwise `+ - * /` on equal lengths; `mean`/`median` of exact input stay exact |
-| CAS signs | `∫(f, x, low, high)` and `Σ(f, k, low, high)` typed with the device's own signs; `Σ` with four arguments is the sum sign, a bare `sum(...)` stays the list function |
+| CAS signs | `∫(f, x, low, high)`, `Σ(f, k, low, high)`, `∏(f, k, low, high)`, `lim(f, x, a)`, `seq(f, k, low, high)`, `eigenvals(matrix)` typed with the device's own signs; `Σ` with four arguments is the sum sign, a bare `sum(...)` stays the list function |
 | CAS entry | `simplify(...)` `expand(...)` `factor(...)` `solve(eq[, x])` `diff(expr[, x])` `integrate(expr[, x])` `approx(...)` as typed | routed to the algebra system with the argument **as written**, so `solve(x^2-4=0, x)` keeps its `=` |
 | Regression | `LinReg` `QuadReg` `ExpReg` | least squares on the normal equations; `LinReg` also reports `r²` |
 | List operators | `sortA` `augment` | — |
-| Distributions | `normPdf` `normCdf` `binomPdf` `chi2Cdf` `tcdf` | decimals; `erf` (A&S 7.1.26, normalised so `erf(0)` is 0), regularized gamma and beta by series/continued fraction; `binomPdf` is exact in its combinatorics |
+| Distributions | `normPdf` `normCdf` `invNorm` `binomPdf` `chi2Cdf` `tcdf` | decimals; `erf` (A&S 7.1.26, normalised so `erf(0)` is 0), regularized gamma and beta by series/continued fraction; `binomPdf` is exact in its combinatorics |
 | Matrices | `[1, 2; 3, 4]` literals, `det` `transpose` `identity` `inv` `rref` | `det` is exact when every entry is exact; `inv`/`rref` eliminate over floats and say `undef` for a singular matrix |
 | Units | `_m _s _kg _A _K _mol _cd _g _Hz _N _J _W _C _V _Pa _min _h _ft _in _yd _mi _lb` | seven SI dimensions plus a scale; `+`/`-` convert into the left operand's unit and refuse unlike dimensions, `*`/`/` combine dimensions |
 
@@ -41,13 +41,13 @@ Grouped by the device's own menus, in the order P2 will take them:
 | --- | --- | --- |
 | Complex, remaining | `solve` over complex roots, polar format, complex `exp`/`ln` | polar printing; the arithmetics are in |
 | Lists, remaining | `sortA`, `seq`, `augment`, `Σ` over a list | `seq` needs a lambda form in the parser |
-| Matrices, remaining | `eigenvals`/`eigenvecs`, `rowAdd`/`rowSwap`, `norm` | eigenvalue algorithms with their own tests and conventions |
-| Distributions, remaining | `tCdf` two-tail and inverse forms, `poissonPdf`, `geometricPdf`, `ncr` beyond 64-bit | inverse CDFs need a root finder; the tables are in place |
+| Matrices, remaining | `eigenvecs`, `rowAdd`/`rowSwap`, `norm` | eigenvalue vectors and row operations |
+| Distributions, remaining | two-tailed `tcdf`, `poissonPdf`, `geometricPdf`, `invT`/`invChi2` | inverse forms of t and χ² need their own root finders |
 | Regression, remaining | `SinReg`, `LogReg`, `PowerReg`, residual plots | more fits, and the device's statistics-page table shape |
 | Constants | `c`, `g`, `h`, `G` | constants with units; the unit type is in |
 | Finance | `tvmPv`, `npv`, `irr` | the numeric library's shape |
 | Programming | `If`, `For`, `While`, local functions | the Program Editor (P7) |
-| CAS entry, remaining | `∏` (product sign), `lim`, `seq` with a step | each needs its own lexer entry and Giac mapping |
+| CAS entry, remaining | `seq` with a step, `Σ`/`∏` with a step, `lim` one-sided | each needs one more argument form |
 
 ## How to grow this
 

@@ -231,7 +231,7 @@ expected = "0.5"
 
 [[case]]
 input = "normCdf(1.96)"
-expected = "0.975002173867"
+expected = "0.975002104852"
 
 [[case]]
 input = "binomPdf(3,0.5,5)"
@@ -288,3 +288,36 @@ expected = "30"
 input = "∫(x,x,0,2)"
 cas = true
 expected = "2"
+
+# --- the remaining commands ----------------------------------------------
+
+[[case]]
+input = "∏(k,k,1,5)"
+cas = true
+expected = "120"
+
+[[case]]
+input = "lim(sin(x)/x,x,0)"
+cas = true
+expected = "1"
+
+[[case]]
+input = "seq(k^2,k,1,5)"
+cas = true
+expected = "{1, 4, 9, 16, 25}"
+
+[[case]]
+input = "invNorm(0.5)"
+expected = "0."
+
+[[case]]
+input = "invNorm(0.5,10,2)"
+expected = "10."
+
+[[case]]
+input = "invNorm(0.975)"
+expected = "1.95996398454"
+
+[[case]]
+input = "normCdf(1.96)"
+expected = "0.975002104852"

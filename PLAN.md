@@ -415,6 +415,14 @@ Still open, in the order they will bite:
   typed input like `1e999999999` / `9^9^9` hanging on big-int powers (now capped,
   with an `overflow` error). Display assumptions are still unverified against a
   device — an oracle pass is pending.
+- **2026-12-03 — P2 closed.** The last five entries landed: the `∏` product
+  sign, `lim(f, x, a)` (request gained a `point`), `seq(f, k, low, high)` whose
+  comma-separated reply becomes a list, `eigenvals` (our `[1,2;3,4]` rewritten to
+  Giac's nested lists), and `invNorm` with a bisection inverse. `erf` moved to its
+  Maclaurin series inside `|x| < 3`, so `normCdf(1.96)` → `0.975002104852` and
+  `invNorm(0.975)` → `1.95996398454` are right to ten digits instead of seven.
+  Remaining in the coverage matrix are conventions to verify (**A** marks) and
+  two fit families, not missing machinery.
 - **2026-12-03 — the calculus signs.** `∫(f, x, low, high)` and `Σ(f, k, low, high)`
   work as typed, with bounds carried on the request so Giac is asked for a definite
   integral or a range sum: `∫(x^2,x,0,1)` → `1/3`, `Σ(k,k,1,10)` → `55`,

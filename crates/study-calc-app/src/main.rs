@@ -168,6 +168,7 @@ fn run_cas(
             input,
             variable,
             bounds: None,
+            point: None,
         };
         match system.run(request) {
             Ok(Answer::Value(value)) => println!("{}", format(&value, settings)),
@@ -232,21 +233,27 @@ fn show(input: &str, settings: &Settings) -> bool {
     // has an `=` our entry grammar does not read.
     if let (Some((command, body)), Ok(mut system)) = (cas_entry(input), Giac::discover()) {
         let arguments = split_arguments(body);
-        let (text, variable, bounds) = match (command.takes_variable(), arguments.len()) {
+        // `lim(f, x, a)` takes a point; the others take bounds.
+        let (text, variable, bounds, point) = match (command.takes_variable(), arguments.len()) {
             (true, 4) => (
                 arguments[0],
                 Some(arguments[1]),
                 Some((arguments[2], arguments[3])),
+                None,
             ),
-            (true, 2..=3) => (arguments[0], Some(arguments[1]), None),
-            (true, _) => (body.trim(), Some("x"), None),
-            (false, _) => (body.trim(), None, None),
+            (true, 3) if command == Command::Limit => {
+                (arguments[0], Some(arguments[1]), None, Some(arguments[2]))
+            }
+            (true, 2..=3) => (arguments[0], Some(arguments[1]), None, None),
+            (true, _) => (body.trim(), Some("x"), None, None),
+            (false, _) => (body.trim(), None, None, None),
         };
         let answer = system.run(Request {
             command,
             input: text,
             variable,
             bounds,
+            point,
         });
         return match answer {
             Ok(Answer::Value(value)) => {

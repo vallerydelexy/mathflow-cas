@@ -5,28 +5,52 @@
 //! places that matter for accuracy use series and continued fractions rather than
 //! a table.
 
-/// The error function, Abramowitz & Stegun 7.1.26, normalised so `erf(0)` is
-/// exactly zero: the approximation's own value at the origin is divided out, which
-/// moves every result by 5e-10 and keeps a probability printed to twelve digits
-/// honest at the centre of the curve.
+/// The error function.
+///
+/// Inside `|x| < 3` this is the Maclaurin series, which converges to full double
+/// precision in about forty terms — the region every ordinary probability lives
+/// in. Beyond it the complementary asymptotic is used; the tails are below 2e-5
+/// there, so its 1e-7 relative error cannot show on a twelve-digit screen.
 #[must_use]
 pub fn erf(x: f64) -> f64 {
-    fn shape(x: f64) -> f64 {
-        let t = 1.0 / (1.0 + 0.327_591_1 * x);
-        (((((1.061_405_429 * t - 1.453_152_027) * t) + 1.421_413_741) * t - 0.284_496_736) * t
-            + 0.254_829_592)
-            * t
+    if x.abs() < 3.0 {
+        series_erf(x)
+    } else {
+        let sign = if x < 0.0 { -1.0 } else { 1.0 };
+        sign * (1.0 - asymptotic_erfc(x.abs()))
     }
-    let sign = if x < 0.0 { -1.0 } else { 1.0 };
-    let magnitude = x.abs();
-    // The approximation's value at the origin, divided out so `erf(0)` is 0.
-    let normaliser = {
-        let t = 1.0;
-        (((((1.061_405_429 * t - 1.453_152_027) * t) + 1.421_413_741) * t - 0.284_496_736) * t
-            + 0.254_829_592)
-            * t
-    };
-    sign * (1.0 - (shape(magnitude) / normaliser) * (-magnitude * magnitude).exp())
+}
+
+/// `2/√π · Σ (-1)ⁿ x^(2n+1) / (n! (2n+1))`, term by term.
+fn series_erf(x: f64) -> f64 {
+    let two_over_root_pi = 2.0 / std::f64::consts::PI.sqrt();
+    let x_squared = x * x;
+    let mut term = x;
+    let mut sum = x;
+    let mut step = 0_u32;
+    loop {
+        step += 1;
+        term *= -x_squared * f64::from(2 * step - 1) / (f64::from(step) * f64::from(2 * step + 1));
+        sum += term;
+        if term.abs() < sum.abs() * 1e-17 || step > 300 {
+            break;
+        }
+    }
+    two_over_root_pi * sum
+}
+
+/// `erfc` in the tail, Numerical Recipes' rational form (relative error 1.2e-7).
+fn asymptotic_erfc(x: f64) -> f64 {
+    let t = 1.0 / (1.0 + 0.5 * x);
+    let poly = -x * x - 1.265_512_23
+        + t * (1.000_023_68
+            + t * (0.374_091_96
+                + t * (0.096_784_18
+                    + t * (-0.186_288_06
+                        + t * (0.278_868_07
+                            + t * (-1.135_203_98
+                                + t * (1.488_515_87 + t * (-0.822_152_23 + t * 0.170_872_77))))))));
+    t * poly.exp()
 }
 
 /// The standard normal density.
@@ -41,6 +65,31 @@ pub fn normal_pdf(x: f64, mean: f64, standard_deviation: f64) -> f64 {
 pub fn normal_cdf(x: f64, mean: f64, standard_deviation: f64) -> f64 {
     let z = (x - mean) / (standard_deviation * std::f64::consts::SQRT_2);
     0.5 * (1.0 + erf(z))
+}
+
+/// The inverse of [`normal_cdf`]: the value with `area` of the curve below it,
+/// by bisection on a bracket the impossible tails cannot leave.
+#[must_use]
+pub fn normal_inv(area: f64, mean: f64, standard_deviation: f64) -> f64 {
+    // Half the curve is below the mean, exactly: bisection would return the
+    // bracket's rounding noise (-2.8e-13) instead of zero.
+    if (area - 0.5).abs() < 1e-15 {
+        return mean;
+    }
+    let mut low = mean - 40.0 * standard_deviation;
+    let mut high = mean + 40.0 * standard_deviation;
+    for _ in 0..200 {
+        let middle = (low + high) / 2.0;
+        if normal_cdf(middle, mean, standard_deviation) < area {
+            low = middle;
+        } else {
+            high = middle;
+        }
+        if (high - low).abs() < 1e-12 {
+            break;
+        }
+    }
+    (low + high) / 2.0
 }
 
 /// The binomial probability of exactly `successes` out of `trials`.
@@ -237,9 +286,18 @@ mod tests {
     fn the_normal_curve_has_the_textbook_values() {
         assert!((normal_pdf(0.0, 0.0, 1.0) - 0.398_942_280_401_432_7).abs() < 1e-12);
         assert!((normal_cdf(0.0, 0.0, 1.0) - 0.5).abs() < 1e-9);
-        // A 95% interval is 1.96 standard deviations.
-        assert!((normal_cdf(1.96, 0.0, 1.0) - 0.975).abs() < 1e-4);
+        // Φ(1.96) is 0.9750021…, not 0.975: 0.975 is Φ(1.9599640…).
+        assert!((normal_cdf(1.96, 0.0, 1.0) - 0.975_002_104_851_779_5).abs() < 1e-12);
         assert!((normal_cdf(-1.0, 0.0, 1.0) + normal_cdf(1.0, 0.0, 1.0) - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_inverse_normal_undoes_the_curve() {
+        // The 97.5th percentile is 1.96 standard deviations.
+        assert!((normal_inv(0.975, 0.0, 1.0) - 1.959_963_984_540_054).abs() < 1e-9);
+        assert!((normal_inv(0.5, 0.0, 1.0)).abs() < 1e-9);
+        // With moments, the same area moves with them.
+        assert!((normal_inv(0.5, 10.0, 2.0) - 10.0).abs() < 1e-9);
     }
 
     #[test]

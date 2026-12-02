@@ -45,13 +45,21 @@ pub enum Command {
     Integrate,
     /// `Σ(expr, variable, low, high)`, the device's sum sign.
     Sum,
+    /// `∏(expr, variable, low, high)`, the device's product sign.
+    Product,
+    /// `lim(expr, variable, point)`
+    Limit,
+    /// `seq(expr, variable, low, high)`
+    Seq,
+    /// `eigenvals(matrix)`
+    Eigenvals,
     /// A decimal approximation, to the document's digits.
     Approx,
 }
 
 impl Command {
     /// Every command, in menu order.
-    pub const ALL: [Command; 8] = [
+    pub const ALL: [Command; 12] = [
         Command::Simplify,
         Command::Expand,
         Command::Factor,
@@ -59,6 +67,10 @@ impl Command {
         Command::Diff,
         Command::Integrate,
         Command::Sum,
+        Command::Product,
+        Command::Limit,
+        Command::Seq,
+        Command::Eigenvals,
         Command::Approx,
     ];
 
@@ -73,6 +85,10 @@ impl Command {
             Command::Diff => "diff",
             Command::Integrate => "integrate",
             Command::Sum => "sum",
+            Command::Product => "product",
+            Command::Limit => "lim",
+            Command::Seq => "seq",
+            Command::Eigenvals => "eigenvals",
             Command::Approx => "approx",
         }
     }
@@ -82,7 +98,13 @@ impl Command {
     pub fn takes_variable(self) -> bool {
         matches!(
             self,
-            Command::Solve | Command::Diff | Command::Integrate | Command::Sum
+            Command::Solve
+                | Command::Diff
+                | Command::Integrate
+                | Command::Sum
+                | Command::Product
+                | Command::Limit
+                | Command::Seq
         )
     }
 }
@@ -96,8 +118,10 @@ pub struct Request<'a> {
     pub input: &'a str,
     /// The variable, for the commands that take one.
     pub variable: Option<&'a str>,
-    /// The bounds of a definite integral or a sum, when they were given.
+    /// The bounds of a definite integral, a sum or a sequence.
     pub bounds: Option<(&'a str, &'a str)>,
+    /// The point a limit approaches.
+    pub point: Option<&'a str>,
 }
 
 /// What the backend answered.

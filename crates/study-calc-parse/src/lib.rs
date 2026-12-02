@@ -148,6 +148,10 @@ fn lex(input: &str) -> Result<Vec<Token>, ParseError> {
                 tokens.push(Token::Name("Σ".to_string()));
                 index += 1;
             }
+            '∏' | 'Π' => {
+                tokens.push(Token::Name("∏".to_string()));
+                index += 1;
+            }
             '√' => {
                 tokens.push(Token::Sqrt);
                 index += 1;
