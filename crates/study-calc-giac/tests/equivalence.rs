@@ -14,6 +14,7 @@ fn system() -> Option<Giac> {
         command: Command::Simplify,
         input: "1+1",
         variable: None,
+        bounds: None,
     }) {
         Ok(_) => Some(system),
         Err(CasError::Unavailable(_)) => None,
@@ -28,6 +29,7 @@ fn equivalent(system: &mut Giac, a: &str, b: &str) -> bool {
         command: Command::Simplify,
         input: &difference,
         variable: None,
+        bounds: None,
     }) {
         Ok(Answer::Value(value)) => value.is_zero(),
         Ok(Answer::Symbolic(expression)) => expression.to_string().trim() == "0",
@@ -67,6 +69,7 @@ fn cas_answers_are_equivalent_where_it_matters() {
                 command: parsed,
                 input,
                 variable: Some("x"),
+                bounds: None,
             })
             .unwrap_or_else(|error| panic!("{command} {input}: {error}"));
 

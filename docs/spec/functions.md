@@ -22,6 +22,7 @@ Measured conventions are marked **M** (checked on the device, see
 | Aggregates | `min` `max` (variadic) | keeps the winning argument's exactness |
 | Complex | `i` `conj` `real` `imag` `arg` `abs` | exact parts (`i^2` is `-1`, `abs(3+4i)` is `5`); only where Complex Format allows it **M** |
 | Lists | `dim` `sum` `product` `mean` `median` `stdev`, and `{…}` literals | elementwise `+ - * /` on equal lengths; `mean`/`median` of exact input stay exact |
+| CAS signs | `∫(f, x, low, high)` and `Σ(f, k, low, high)` typed with the device's own signs; `Σ` with four arguments is the sum sign, a bare `sum(...)` stays the list function |
 | CAS entry | `simplify(...)` `expand(...)` `factor(...)` `solve(eq[, x])` `diff(expr[, x])` `integrate(expr[, x])` `approx(...)` as typed | routed to the algebra system with the argument **as written**, so `solve(x^2-4=0, x)` keeps its `=` |
 | Regression | `LinReg` `QuadReg` `ExpReg` | least squares on the normal equations; `LinReg` also reports `r²` |
 | List operators | `sortA` `augment` | — |
@@ -46,7 +47,7 @@ Grouped by the device's own menus, in the order P2 will take them:
 | Constants | `c`, `g`, `h`, `G` | constants with units; the unit type is in |
 | Finance | `tvmPv`, `npv`, `irr` | the numeric library's shape |
 | Programming | `If`, `For`, `While`, local functions | the Program Editor (P7) |
-| CAS entry, remaining | `∫(f, x, a, b)`, `Σ(f, k, a, b)` as typed syntax | the commands above work; the integral and sum signs need their own parser forms |
+| CAS entry, remaining | `∏` (product sign), `lim`, `seq` with a step | each needs its own lexer entry and Giac mapping |
 
 ## How to grow this
 

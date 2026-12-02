@@ -415,6 +415,12 @@ Still open, in the order they will bite:
   typed input like `1e999999999` / `9^9^9` hanging on big-int powers (now capped,
   with an `overflow` error). Display assumptions are still unverified against a
   device — an oracle pass is pending.
+- **2026-12-03 — the calculus signs.** `∫(f, x, low, high)` and `Σ(f, k, low, high)`
+  work as typed, with bounds carried on the request so Giac is asked for a definite
+  integral or a range sum: `∫(x^2,x,0,1)` → `1/3`, `Σ(k,k,1,10)` → `55`,
+  `Σ(k^2,k,1,4)` → `30`. The lexer maps the signs; a bare `sum(...)` is still the
+  list function, and a bare name only goes to the CAS when the evaluator has no
+  function of that name.
 - **2026-12-03 — polar complex and CAS at the entry line.** Complex values print as
   `r·e^(θi)` in Polar format (in the document's angle unit). Typed commands go to
   the algebra system with their argument **as written**, so

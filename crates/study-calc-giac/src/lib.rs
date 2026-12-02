@@ -140,7 +140,21 @@ fn command_expression(request: Request<'_>) -> String {
         Command::Approx => format!("approx({input}, 12)"),
         Command::Solve => format!("solve({input}, {})", request.variable.unwrap_or("x")),
         Command::Diff => format!("diff({input}, {})", request.variable.unwrap_or("x")),
-        Command::Integrate => format!("integrate({input}, {})", request.variable.unwrap_or("x")),
+        Command::Integrate => match request.bounds {
+            Some((low, high)) => format!(
+                "integrate({input}, {0}, {low}, {high})",
+                request.variable.unwrap_or("x")
+            ),
+            None => format!("integrate({input}, {})", request.variable.unwrap_or("x")),
+        },
+        // Giac writes a range with `=`, which is why this is not `sum(f, k)`.
+        Command::Sum => match request.bounds {
+            Some((low, high)) => format!(
+                "sum({input}, {0}={low}..{high})",
+                request.variable.unwrap_or("k")
+            ),
+            None => format!("sum({input}, {})", request.variable.unwrap_or("k")),
+        },
     }
 }
 
@@ -273,6 +287,7 @@ mod tests {
             command: Command::Simplify,
             input: "1/3+1/6",
             variable: None,
+            bounds: None,
         });
         assert_eq!(answer, Ok(Answer::Value(Number::exact(1, 2))));
     }
@@ -288,6 +303,7 @@ mod tests {
                 command: Command::Approx,
                 input: "pi",
                 variable: None,
+                bounds: None,
             })
             .expect("approx answers");
         let Answer::Value(number) = answer else {
@@ -307,6 +323,7 @@ mod tests {
             command: Command::Diff,
             input: "x^2",
             variable: None,
+            bounds: None,
         });
         assert!(matches!(answer, Err(CasError::Failed(_))));
     }

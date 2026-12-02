@@ -41,21 +41,24 @@ pub enum Command {
     Solve,
     /// `diff(expr, variable)`
     Diff,
-    /// `integrate(expr, variable)`
+    /// `integrate(expr, variable[, low, high])`
     Integrate,
+    /// `Σ(expr, variable, low, high)`, the device's sum sign.
+    Sum,
     /// A decimal approximation, to the document's digits.
     Approx,
 }
 
 impl Command {
     /// Every command, in menu order.
-    pub const ALL: [Command; 7] = [
+    pub const ALL: [Command; 8] = [
         Command::Simplify,
         Command::Expand,
         Command::Factor,
         Command::Solve,
         Command::Diff,
         Command::Integrate,
+        Command::Sum,
         Command::Approx,
     ];
 
@@ -69,6 +72,7 @@ impl Command {
             Command::Solve => "solve",
             Command::Diff => "diff",
             Command::Integrate => "integrate",
+            Command::Sum => "sum",
             Command::Approx => "approx",
         }
     }
@@ -76,7 +80,10 @@ impl Command {
     /// Whether this command needs a variable named (`solve`, `diff`, …).
     #[must_use]
     pub fn takes_variable(self) -> bool {
-        matches!(self, Command::Solve | Command::Diff | Command::Integrate)
+        matches!(
+            self,
+            Command::Solve | Command::Diff | Command::Integrate | Command::Sum
+        )
     }
 }
 
@@ -89,6 +96,8 @@ pub struct Request<'a> {
     pub input: &'a str,
     /// The variable, for the commands that take one.
     pub variable: Option<&'a str>,
+    /// The bounds of a definite integral or a sum, when they were given.
+    pub bounds: Option<(&'a str, &'a str)>,
 }
 
 /// What the backend answered.

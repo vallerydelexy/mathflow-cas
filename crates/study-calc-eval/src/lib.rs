@@ -123,18 +123,42 @@ pub fn evaluate_with(
 ) -> Result<Number, EvalError> {
     if let Expr::Call(name, args) = expression {
         if let Some(command) = cas_command(name) {
-            let input = if command.takes_variable() {
-                match args.as_slice() {
-                    [body, variable] => format!("{body}={variable}"),
-                    _ => format!("{}", args.first().ok_or(EvalError::LexicalError)?),
-                }
-            } else {
-                args.first().map(ToString::to_string).unwrap_or_default()
+            let text: Vec<String> = args.iter().map(ToString::to_string).collect();
+            let (input, variable, low, high) = match (command.takes_variable(), text.len()) {
+                // A definite integral or a sum names its bounds.
+                (true, 4) => (
+                    text[0].clone(),
+                    text[1].clone(),
+                    Some(text[2].clone()),
+                    Some(text[3].clone()),
+                ),
+                (true, 2..=3) => (text[0].clone(), text[1].clone(), None, None),
+                (true, _) => (
+                    text.first().cloned().unwrap_or_default(),
+                    "x".to_string(),
+                    None,
+                    None,
+                ),
+                (false, _) => (
+                    text.first().cloned().unwrap_or_default(),
+                    String::new(),
+                    None,
+                    None,
+                ),
+            };
+            let bounds = match (low.as_deref(), high.as_deref()) {
+                (Some(low), Some(high)) => Some((low, high)),
+                _ => None,
             };
             let request = Request {
                 command,
                 input: &input,
-                variable: Some("x"),
+                variable: if command.takes_variable() {
+                    Some(variable.as_str())
+                } else {
+                    None
+                },
+                bounds,
             };
             return match system.run(request) {
                 Ok(Answer::Value(value)) => Ok(value),
@@ -148,10 +172,19 @@ pub fn evaluate_with(
 
 /// The command a typed name asks the CAS for, when it is one.
 fn cas_command(name: &str) -> Option<Command> {
+    // The device's calculus signs are their commands, whatever the evaluator has.
+    match name {
+        "∫" => return Some(Command::Integrate),
+        "Σ" | "∑" => return Some(Command::Sum),
+        _ => {}
+    }
+    // A bare name routes to the CAS only when the evaluator has no such function,
+    // so `sum(list)` stays the list function and `factor(x)` goes to Giac.
     Command::ALL
         .iter()
         .copied()
         .find(|command| command.name() == name)
+        .filter(|_| function(name).is_none())
 }
 
 /// Evaluates a parsed expression under `settings`.

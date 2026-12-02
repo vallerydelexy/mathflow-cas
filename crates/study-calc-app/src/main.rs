@@ -100,10 +100,42 @@ fn main() -> ExitCode {
     }
 }
 
+/// Splits a command's arguments on the commas that are not inside brackets, so
+/// `integrate(x^2, x, 0, 1)` gives four of them.
+fn split_arguments(body: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut depth = 0_i32;
+    let mut start = 0;
+    for (index, character) in body.char_indices() {
+        match character {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            ',' if depth == 0 => {
+                parts.push(body[start..index].trim());
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(body[start..].trim());
+    parts
+}
+
 /// `name(…)` when `name` is a command the algebra system offers.
 fn cas_entry(input: &str) -> Option<(Command, &str)> {
     let open = input.find('(')?;
-    let name = input[..open].trim();
+    // The device's signs name the same commands; a bare `sum(...)` stays the
+    // list function the evaluator already has.
+    let typed = input[..open].trim();
+    let by_sign = matches!(typed, "∫" | "Σ" | "∑");
+    let name = match typed {
+        "∫" => "integrate",
+        "Σ" | "∑" => "sum",
+        other => other,
+    };
+    if !by_sign && study_calc_eval::function(name).is_some() {
+        return None;
+    }
     let command = Command::ALL
         .iter()
         .copied()
@@ -136,6 +168,7 @@ fn run_cas(
             command,
             input,
             variable,
+            bounds: None,
         };
         match system.run(request) {
             Ok(Answer::Value(value)) => println!("{}", format(&value, settings)),
@@ -200,19 +233,24 @@ fn show(input: &str, settings: &Settings) -> bool {
     // our entry grammar does not read, and the algebra system expects it.
     let answer = match (cas_entry(input), Giac::discover()) {
         (Some((command, body)), Ok(mut system)) => {
-            let (text, variable) = if command.takes_variable() {
-                match body.rsplit_once(',') {
-                    Some((expression, name)) => (expression.trim(), Some(name.trim())),
-                    None => (body.trim(), Some("x")),
-                }
-            } else {
-                (body.trim(), None)
+            let arguments = split_arguments(body);
+            let (text, variable, bounds) = match (command.takes_variable(), arguments.len()) {
+                // `integrate(expr, x, low, high)` and `Σ(expr, k, low, high)`.
+                (true, 4) => (
+                    arguments[0],
+                    Some(arguments[1]),
+                    Some((arguments[2], arguments[3])),
+                ),
+                (true, 2..=3) => (arguments[0], Some(arguments[1]), None),
+                (true, _) => (body.trim(), Some("x"), None),
+                (false, _) => (body.trim(), None, None),
             };
             system
                 .run(Request {
                     command,
                     input: text,
                     variable,
+                    bounds,
                 })
                 .map(|answer| match answer {
                     Answer::Value(value) => value,

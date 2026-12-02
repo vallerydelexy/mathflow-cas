@@ -137,6 +137,15 @@ fn lex(input: &str) -> Result<Vec<Token>, ParseError> {
                 tokens.push(Token::Name("pi".to_string()));
                 index += 1;
             }
+            // The device's calculus signs are the commands they name.
+            '∫' => {
+                tokens.push(Token::Name("integrate".to_string()));
+                index += 1;
+            }
+            'Σ' | '∑' => {
+                tokens.push(Token::Name("sum".to_string()));
+                index += 1;
+            }
             '√' => {
                 tokens.push(Token::Sqrt);
                 index += 1;
