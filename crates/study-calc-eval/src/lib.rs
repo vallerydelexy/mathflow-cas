@@ -108,7 +108,7 @@ fn evaluate_exact(expression: &Expr, settings: &Settings) -> Result<Number, Eval
                 BinOp::Sub => Ok(left.sub(&right)),
                 BinOp::Mul => Ok(left.mul(&right)),
                 BinOp::Div => Ok(left.div(&right)?),
-                BinOp::Pow => power(&left, &right),
+                BinOp::Pow => power(&left, &right, settings),
             }
         }
         Expr::Call(name, args) => {
@@ -118,7 +118,7 @@ fn evaluate_exact(expression: &Expr, settings: &Settings) -> Result<Number, Eval
                 .collect::<Result<Vec<_>, _>>()?;
             call(name, &values, settings)
         }
-        Expr::Name(name) => constant(name),
+        Expr::Name(name) => constant(name, settings),
     }
 }
 
@@ -126,7 +126,18 @@ fn evaluate_exact(expression: &Expr, settings: &Settings) -> Result<Number, Eval
 /// float that overflows is an error rather than a hanging process.
 const MAX_EXACT_EXPONENT: i32 = 10_000;
 
-fn power(base: &Number, exponent: &Number) -> Result<Number, EvalError> {
+fn power(base: &Number, exponent: &Number, settings: &Settings) -> Result<Number, EvalError> {
+    // `2^0.5` in Exact mode is `√2` on the device, not a float.
+    if !matches!(settings.mode, NumberMode::Approximate) {
+        if let Number::Exact(half) = exponent {
+            if half == &BigRational::new(BigInt::from(1), BigInt::from(2)) && base.is_exact() {
+                let root = square_root(base, settings)?;
+                if matches!(root, Number::Symbolic(_)) {
+                    return Ok(root);
+                }
+            }
+        }
+    }
     if let Some(integer) = exponent.as_integer() {
         if let Some(exponent) = integer.to_i32() {
             if exponent.abs() > MAX_EXACT_EXPONENT {
@@ -154,10 +165,17 @@ fn float_power(base: &Number, exponent: f64) -> Result<Number, EvalError> {
     Ok(Number::approx(value))
 }
 
-fn constant(name: &str) -> Result<Number, EvalError> {
+fn constant(name: &str, settings: &Settings) -> Result<Number, EvalError> {
     match name {
-        "pi" => Ok(Number::approx(std::f64::consts::PI)),
-        "e" => Ok(Number::approx(std::f64::consts::E)),
+        // Measured: Auto and Exact print `π`; only Approximate prints a decimal.
+        "pi" => Ok(match settings.mode {
+            NumberMode::Approximate => Number::approx(std::f64::consts::PI),
+            NumberMode::Auto | NumberMode::Exact => Number::symbolic(Expr::pi()),
+        }),
+        "e" => Ok(match settings.mode {
+            NumberMode::Approximate => Number::approx(std::f64::consts::E),
+            NumberMode::Auto | NumberMode::Exact => Number::symbolic(Expr::Name("e".to_string())),
+        }),
         other => Err(EvalError::UnknownName(other.to_string())),
     }
 }
@@ -182,7 +200,7 @@ fn call(name: &str, args: &[Number], settings: &Settings) -> Result<Number, Eval
         }
         "sqrt" => {
             one(1)?;
-            square_root(&args[0])
+            square_root(&args[0], settings)
         }
         "abs" => {
             one(1)?;
@@ -192,7 +210,7 @@ fn call(name: &str, args: &[Number], settings: &Settings) -> Result<Number, Eval
     }
 }
 
-fn square_root(value: &Number) -> Result<Number, EvalError> {
+fn square_root(value: &Number, settings: &Settings) -> Result<Number, EvalError> {
     match value {
         Number::Approx(number) => {
             if *number < 0.0 {
@@ -200,6 +218,7 @@ fn square_root(value: &Number) -> Result<Number, EvalError> {
             }
             Ok(Number::approx(number.sqrt()))
         }
+        Number::Symbolic(_) => Ok(Number::symbolic(Expr::square_root(value.to_expr()))),
         Number::Exact(rational) => {
             if rational.is_negative() {
                 return Err(EvalError::NonReal);
@@ -211,7 +230,16 @@ fn square_root(value: &Number) -> Result<Number, EvalError> {
             {
                 return Ok(Number::rational(BigRational::new(numerator, denominator)));
             }
-            Ok(Number::approx(rational.to_f64().unwrap_or(f64::NAN).sqrt()))
+            // Measured: the device keeps `√2` in Auto and Exact, and prints a
+            // decimal only in Approximate mode.
+            Ok(match settings.mode {
+                NumberMode::Approximate => {
+                    Number::approx(rational.to_f64().unwrap_or(f64::NAN).sqrt())
+                }
+                NumberMode::Auto | NumberMode::Exact => {
+                    Number::symbolic(Expr::square_root(value.to_expr()))
+                }
+            })
         }
     }
 }
@@ -393,11 +421,11 @@ mod tests {
     #[test]
     fn an_approximate_zero_keeps_its_dot() {
         let settings = Settings::default();
-        // sin(pi - pi) is zero, but it came from floats, so the device prints 0.
-        assert_eq!(shown("sin(pi-pi)", &settings), "0.");
-        assert_eq!(shown("pi^0", &settings), "1.");
-        // An exact zero stays exact.
+        // A zero that came from decimals keeps the dot the device prints.
+        assert_eq!(shown("sin(1.5-1.5)", &settings), "0.");
+        // An exact zero stays exact, and pi^0 is exactly one.
         assert_eq!(shown("sin(0)", &settings), "0");
+        assert_eq!(shown("pi^0", &settings), "1");
     }
 
     #[test]
@@ -419,16 +447,43 @@ mod tests {
     #[test]
     fn fix_and_sci_apply_to_approximations() {
         let settings = Settings {
+            mode: NumberMode::Approximate,
             float: FloatMode::Fix(2),
             ..Settings::default()
         };
         assert_eq!(shown("pi", &settings), "3.14");
 
         let settings = Settings {
+            mode: NumberMode::Approximate,
             float: FloatMode::Sci(3),
             ..Settings::default()
         };
         assert_eq!(shown("pi", &settings), "3.142E0");
+    }
+
+    #[test]
+    fn symbols_are_printed_where_the_device_prints_them() {
+        let pi = format(&Number::symbolic(Expr::pi()), &Settings::default());
+        let root2 = format(
+            &Number::symbolic(Expr::square_root(Expr::integer(2))),
+            &Settings::default(),
+        );
+
+        let auto = Settings::default();
+        assert_eq!(shown("pi", &auto), pi);
+        assert_eq!(shown("sqrt(2)", &auto), root2);
+        assert_eq!(shown("sqrt(16)", &auto), "4");
+
+        let exact = Settings {
+            mode: NumberMode::Exact,
+            ..Settings::default()
+        };
+        assert_eq!(shown("2^0.5", &exact), root2);
+
+        // Approximate is the one mode that turns them into decimals.
+        let approximate = Settings::approximate();
+        assert_eq!(shown("sqrt(2)", &approximate), "1.41421356237");
+        assert_eq!(shown("pi", &approximate), "3.14159265359");
     }
 
     #[test]

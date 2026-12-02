@@ -16,9 +16,13 @@
 
 use std::fmt;
 
+pub mod expr;
+
+pub use expr::{BinOp, Expr, Literal};
+
 use num_bigint::BigInt;
 use num_rational::BigRational;
-use num_traits::{Signed, ToPrimitive, Zero};
+use num_traits::{One, Signed, ToPrimitive, Zero};
 
 /// Significant digits `Float` prints with, measured on the device: twelve.
 pub const SIGNIFICANT_DIGITS: usize = 12;
@@ -33,6 +37,8 @@ pub enum Number {
     Exact(BigRational),
     /// What a float says; printed to [`SIGNIFICANT_DIGITS`].
     Approx(f64),
+    /// An exact answer the device keeps symbolic: `π`, `√2`, `√2/2`.
+    Symbolic(Box<Expr>),
 }
 
 /// Why an operation has no value.
@@ -86,7 +92,23 @@ impl Number {
     /// Whether this value carries no rounding.
     #[must_use]
     pub fn is_exact(&self) -> bool {
-        matches!(self, Number::Exact(_))
+        matches!(self, Number::Exact(_) | Number::Symbolic(_))
+    }
+
+    /// An exact answer the device prints symbolically.
+    #[must_use]
+    pub fn symbolic(expression: Expr) -> Self {
+        Number::Symbolic(Box::new(expression))
+    }
+
+    /// This value as an expression node, for building symbolic results.
+    #[must_use]
+    pub fn to_expr(&self) -> Expr {
+        match self {
+            Number::Exact(rational) => Expr::rational(rational),
+            Number::Approx(number) => Expr::Literal(Literal::Decimal(format!("{number}"))),
+            Number::Symbolic(expression) => (**expression).clone(),
+        }
     }
 
     /// The value as a float, losing exactness if it had any.
@@ -95,6 +117,8 @@ impl Number {
         match self {
             Number::Exact(rational) => rational.to_f64().unwrap_or(f64::NAN),
             Number::Approx(value) => *value,
+            // A symbol has no float until something approximates it.
+            Number::Symbolic(_) => f64::NAN,
         }
     }
 
@@ -104,28 +128,41 @@ impl Number {
         match self {
             Number::Exact(rational) => rational.is_zero(),
             Number::Approx(value) => *value == 0.0,
+            Number::Symbolic(_) => false,
         }
     }
 
-    fn as_f64_pair(&self, other: &Number) -> Option<(f64, f64)> {
-        match (self, other) {
-            (Number::Exact(_), Number::Exact(_)) => None,
-            _ => Some((self.to_f64(), other.to_f64())),
+    /// The symbol behind the value, when it is one.
+    #[must_use]
+    pub fn as_symbolic(&self) -> Option<&Expr> {
+        match self {
+            Number::Symbolic(expression) => Some(expression),
+            _ => None,
         }
+    }
+
+    /// Whether this value is the exact number one.
+    #[must_use]
+    pub fn is_one(&self) -> bool {
+        matches!(self, Number::Exact(rational) if rational.is_one())
     }
 
     /// Sum, exact while both sides are exact.
     #[must_use]
     pub fn add(&self, other: &Number) -> Number {
-        match self.as_f64_pair(other) {
-            Some((a, b)) => Number::Approx(a + b),
-            None => {
-                let (Number::Exact(a), Number::Exact(b)) = (self, other) else {
-                    unreachable!("both sides are exact");
-                };
-                Number::Exact(a + b)
-            }
+        if let (Number::Exact(a), Number::Exact(b)) = (self, other) {
+            return Number::Exact(a + b);
         }
+        if matches!(self, Number::Symbolic(_)) || matches!(other, Number::Symbolic(_)) {
+            if other.is_zero() {
+                return self.clone();
+            }
+            if self.is_zero() {
+                return other.clone();
+            }
+            return combine(BinOp::Add, self, other);
+        }
+        Number::Approx(self.to_f64() + other.to_f64())
     }
 
     /// Difference, exact while both sides are exact.
@@ -137,15 +174,22 @@ impl Number {
     /// Product, exact while both sides are exact.
     #[must_use]
     pub fn mul(&self, other: &Number) -> Number {
-        match self.as_f64_pair(other) {
-            Some((a, b)) => Number::Approx(a * b),
-            None => {
-                let (Number::Exact(a), Number::Exact(b)) = (self, other) else {
-                    unreachable!("both sides are exact");
-                };
-                Number::Exact(a * b)
-            }
+        if let (Number::Exact(a), Number::Exact(b)) = (self, other) {
+            return Number::Exact(a * b);
         }
+        if self.is_zero() || other.is_zero() {
+            return Number::integer(0);
+        }
+        if self.is_one() {
+            return other.clone();
+        }
+        if other.is_one() {
+            return self.clone();
+        }
+        if matches!(self, Number::Symbolic(_)) || matches!(other, Number::Symbolic(_)) {
+            return combine(BinOp::Mul, self, other);
+        }
+        Number::Approx(self.to_f64() * other.to_f64())
     }
 
     /// Quotient; fails on a zero divisor.
@@ -153,15 +197,19 @@ impl Number {
         if other.is_zero() {
             return Err(MathError::DivisionByZero);
         }
-        match self.as_f64_pair(other) {
-            Some((a, b)) => Ok(Number::Approx(a / b)),
-            None => {
-                let (Number::Exact(a), Number::Exact(b)) = (self, other) else {
-                    unreachable!("both sides are exact");
-                };
-                Ok(Number::Exact(a / b))
-            }
+        if let (Number::Exact(a), Number::Exact(b)) = (self, other) {
+            return Ok(Number::Exact(a / b));
         }
+        if matches!(self, Number::Symbolic(_)) || matches!(other, Number::Symbolic(_)) {
+            if self.is_zero() {
+                return Ok(Number::integer(0));
+            }
+            if other.is_one() {
+                return Ok(self.clone());
+            }
+            return Ok(combine(BinOp::Div, self, other));
+        }
+        Ok(Number::Approx(self.to_f64() / other.to_f64()))
     }
 
     /// Negation.
@@ -170,6 +218,7 @@ impl Number {
         match self {
             Number::Exact(rational) => Number::Exact(-rational.clone()),
             Number::Approx(value) => Number::Approx(-value),
+            Number::Symbolic(expression) => Number::symbolic(Expr::Neg(expression.clone())),
         }
     }
 
@@ -179,6 +228,9 @@ impl Number {
         match self {
             Number::Exact(rational) => Number::Exact(rational.abs()),
             Number::Approx(value) => Number::Approx(value.abs()),
+            Number::Symbolic(expression) => {
+                Number::symbolic(Expr::Call("abs".into(), vec![(**expression).clone()]))
+            }
         }
     }
 
@@ -187,11 +239,24 @@ impl Number {
         if self.is_zero() && exponent < 0 {
             return Err(MathError::DivisionByZero);
         }
+        if exponent == 0 {
+            // `π^0` is exactly one; an approximate base keeps the dot the device
+            // prints, so it stays approximate.
+            return Ok(match self {
+                Number::Approx(_) => Number::approx(1.0),
+                Number::Exact(_) | Number::Symbolic(_) => Number::integer(1),
+            });
+        }
         match self {
             // Exactness is the base's: an approximate base stays approximate even
             // for `^ 0`, or the dot the device prints would disappear.
             Number::Exact(rational) => Ok(Number::Exact(rational.pow(exponent))),
             Number::Approx(value) => Ok(Number::Approx(value.powi(exponent))),
+            Number::Symbolic(_) => Ok(combine(
+                BinOp::Pow,
+                self,
+                &Number::integer(i64::from(exponent)),
+            )),
         }
     }
 
@@ -209,9 +274,19 @@ impl Number {
     pub fn as_rational(&self) -> Option<&BigRational> {
         match self {
             Number::Exact(rational) => Some(rational),
-            Number::Approx(_) => None,
+            Number::Approx(_) | Number::Symbolic(_) => None,
         }
     }
+}
+
+/// `left op right` as one symbolic node; the caller has already applied the
+/// simplifications it knows.
+fn combine(op: BinOp, left: &Number, right: &Number) -> Number {
+    Number::symbolic(Expr::Bin(
+        op,
+        Box::new(left.to_expr()),
+        Box::new(right.to_expr()),
+    ))
 }
 
 /// The unit an angle argument is given in.
@@ -304,6 +379,7 @@ pub fn format(value: &Number, settings: &Settings) -> String {
     match value {
         Number::Exact(rational) => format_exact(rational),
         Number::Approx(number) if !number.is_finite() => "undef".to_string(),
+        Number::Symbolic(expression) => expression.to_string(),
         Number::Approx(number) => match settings.float {
             FloatMode::Auto => format_auto(*number, SIGNIFICANT_DIGITS),
             FloatMode::Float(digits) => format_auto(*number, usize::from(digits)),

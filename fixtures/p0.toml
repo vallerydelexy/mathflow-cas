@@ -185,7 +185,7 @@ expected = "3/2"
 
 [[case]]
 input = "sqrt(2)"
-expected = "1.41421356237"
+expected = "√2"
 
 [[case]]
 input = "abs(-3/2)"
@@ -261,7 +261,7 @@ expected = "0.707106781187"
 
 [[case]]
 input = "pi"
-expected = "3.14159265359"
+expected = "π"
 
 [[case]]
 input = "1/3"
@@ -280,6 +280,7 @@ expected = "4."
 
 [[case]]
 input = "pi"
+mode = "approx"
 float = "fix2"
 expected = "3.14"
 
@@ -291,6 +292,7 @@ expected = "2.00"
 
 [[case]]
 input = "pi"
+mode = "approx"
 float = "sci3"
 expected = "3.142E0"
 
@@ -367,12 +369,12 @@ expected = "-1"
 # --- an approximate zero keeps the dot its origin earned -------------------
 
 [[case]]
-input = "sin(pi-pi)"
+input = "sin(1.5-1.5)"
 expected = "0."
 
 [[case]]
 input = "pi^0"
-expected = "1."
+expected = "1"
 
 # --- measured on the device: the three Calculation Modes -------------------
 
@@ -417,3 +419,10 @@ expected = "0.01"
 input = "150000000000"
 mode = "approx"
 expected = "150000000000."
+
+# --- symbolic results, as measured in Auto and Exact -----------------------
+
+[[case]]
+input = "2^0.5"
+mode = "exact"
+expected = "√2"

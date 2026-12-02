@@ -401,6 +401,13 @@ Found by the first review pass, not yet fixed. Each is small; none blocks P1.
   typed input like `1e999999999` / `9^9^9` hanging on big-int powers (now capped,
   with an `overflow` error). Display assumptions are still unverified against a
   device — an oracle pass is pending.
+- **2026-12-03 — the value can hold symbols.** `Number` gained `Symbolic(Box<Expr>)`
+  and the AST moved down into `study-calc-value` so the leaf crate owns it.
+  Auto and Exact now print `π` and `√2` (measured), `2^0.5` in Exact is `√2`,
+  `sqrt(16)` stays `4`, while Approximate still prints `3.14159265359` and
+  `1.41421356237`. The printer emits `π` and `√2` and the lexer reads both back, so
+  the round-trip guard still holds. Not yet: simplifying (`√8` → `2√2`,
+  `π+π` → `2π`) and the radical trig values (`sin(45°)` → `√2/2`, still a decimal).
 - **2026-12-03 — oracle run against the real CX II CAS (first session).** Drove
   the installed 5.4.0.259 trial by real keystrokes and read its screen; findings
   are in `docs/spec/display.md`, screenshots in `fixtures/oracle/screens/`. Four

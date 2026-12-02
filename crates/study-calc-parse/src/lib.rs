@@ -18,139 +18,8 @@
 use std::fmt;
 
 use num_bigint::BigInt;
-use num_rational::BigRational;
-use study_calc_value::Number;
 
-/// A binary operator.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BinOp {
-    /// `+`
-    Add,
-    /// `-`
-    Sub,
-    /// `*`, written or implied.
-    Mul,
-    /// `/`
-    Div,
-    /// `^`, right-associative.
-    Pow,
-}
-
-impl BinOp {
-    fn symbol(self) -> char {
-        match self {
-            BinOp::Add => '+',
-            BinOp::Sub => '-',
-            BinOp::Mul => '*',
-            BinOp::Div => '/',
-            BinOp::Pow => '^',
-        }
-    }
-}
-
-/// A number as it was typed. A decimal literal is *not* a fraction: the device
-/// keeps `1.5` as a decimal in Auto mode and only reads it exactly in Exact mode.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Literal {
-    /// Digits with no point: exact in every mode.
-    Integer(BigInt),
-    /// A decimal literal, kept as typed (`1.5`, `1.5e-2`).
-    Decimal(String),
-}
-
-impl Literal {
-    /// The value this literal has in Exact (`exact`) or Auto/Approximate mode.
-    #[must_use]
-    pub fn as_number(&self, exact: bool) -> Number {
-        match self {
-            Literal::Integer(digits) => Number::rational(BigRational::from_integer(digits.clone())),
-            Literal::Decimal(text) if exact => Number::rational(decimal_to_rational(text)),
-            Literal::Decimal(text) => Number::approx(text.parse::<f64>().unwrap_or(f64::NAN)),
-        }
-    }
-}
-
-impl fmt::Display for Literal {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Literal::Integer(digits) => f.write_str(&digits.to_string()),
-            Literal::Decimal(text) => f.write_str(text),
-        }
-    }
-}
-
-/// An expression as typed.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Expr {
-    /// A number literal.
-    Literal(Literal),
-    /// A leading minus.
-    Neg(Box<Expr>),
-    /// `left op right`.
-    Bin(BinOp, Box<Expr>, Box<Expr>),
-    /// `name(args)`.
-    Call(String, Vec<Expr>),
-    /// A bare name: a constant, or a variable once the store exists.
-    Name(String),
-}
-
-impl fmt::Display for Expr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write_expr(self, f, 0)
-    }
-}
-
-/// Printing precedence, so an expression prints back the way it parses:
-/// `2 * (3 + 4)`, never `2 * 3 + 4`.
-fn precedence(op: BinOp) -> u8 {
-    match op {
-        BinOp::Add | BinOp::Sub => 1,
-        BinOp::Mul | BinOp::Div => 2,
-        BinOp::Pow => 3,
-    }
-}
-
-fn write_expr(expression: &Expr, f: &mut fmt::Formatter<'_>, minimum: u8) -> fmt::Result {
-    let level = match expression {
-        Expr::Bin(op, ..) => precedence(*op),
-        Expr::Neg(_) => 3,
-        Expr::Literal(_) => 0,
-        _ => 0,
-    };
-    let parenthesised = level != 0 && level < minimum;
-    if parenthesised {
-        f.write_str("(")?;
-    }
-
-    match expression {
-        Expr::Bin(op, left, right) => {
-            write_expr(left, f, if *op == BinOp::Pow { level + 1 } else { level })?;
-            write!(f, " {} ", op.symbol())?;
-            write_expr(right, f, if *op == BinOp::Pow { level } else { level + 1 })?;
-        }
-        Expr::Neg(inner) => {
-            f.write_str("-")?;
-            write_expr(inner, f, 3)?;
-        }
-        Expr::Literal(literal) => f.write_str(&literal.to_string())?,
-        Expr::Call(name, args) => {
-            write!(f, "{name}(")?;
-            for (index, arg) in args.iter().enumerate() {
-                if index > 0 {
-                    f.write_str(", ")?;
-                }
-                write_expr(arg, f, 0)?;
-            }
-            f.write_str(")")?;
-        }
-        Expr::Name(name) => f.write_str(name)?,
-    }
-
-    if parenthesised {
-        f.write_str(")")?;
-    }
-    Ok(())
-}
+pub use study_calc_value::{BinOp, Expr, Literal};
 
 /// Why the input could not be read.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -189,6 +58,8 @@ enum Token {
     Caret,
     LeftParen,
     RightParen,
+    /// `√`, which the display prints and the device's key inserts.
+    Sqrt,
     Comma,
     End,
 }
@@ -204,6 +75,7 @@ impl Token {
             Token::Slash => "/".into(),
             Token::Caret => "^".into(),
             Token::LeftParen => "(".into(),
+            Token::Sqrt => "√".into(),
             Token::RightParen => ")".into(),
             Token::Comma => ",".into(),
             Token::End => "end of input".into(),
@@ -216,7 +88,7 @@ impl Token {
     /// A literal cannot: `2 3` and `(1+2)3` are refused, as the device refuses
     /// them. Lists are the exception, and they carry their own separator.
     fn starts_factor(&self) -> bool {
-        matches!(self, Token::Name(_) | Token::LeftParen)
+        matches!(self, Token::Name(_) | Token::LeftParen | Token::Sqrt)
     }
 }
 
@@ -246,6 +118,18 @@ fn lex(input: &str) -> Result<Vec<Token>, ParseError> {
             }
             '^' => {
                 tokens.push(Token::Caret);
+                index += 1;
+            }
+            'π' => {
+                tokens.push(Token::Name("pi".to_string()));
+                index += 1;
+            }
+            '√' => {
+                tokens.push(Token::Sqrt);
+                index += 1;
+            }
+            '·' => {
+                tokens.push(Token::Star);
                 index += 1;
             }
             '(' => {
@@ -304,8 +188,13 @@ const MAX_LITERAL_EXPONENT: i32 = 1_000;
 /// The most digits a typed literal may hold.
 const MAX_LITERAL_DIGITS: usize = 1_000;
 
-/// Reads a decimal literal into the exact value it names: `1.5` is `3/2`,
-/// `2E3` is `2000`, both exactly.
+/// Empty is allowed (`.5` has no whole part); anything else must be digits.
+fn digits_only(text: &str) -> bool {
+    text.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// Reads a typed number into the literal the device keeps: whole digits are an
+/// exact integer, anything with a point or an exponent stays a decimal.
 fn literal(text: &str) -> Result<Literal, ParseError> {
     let (mantissa, exponent) = match text.find(['e', 'E']) {
         Some(position) => {
@@ -343,37 +232,6 @@ fn literal(text: &str) -> Result<Literal, ParseError> {
         return Ok(Literal::Integer(digits));
     }
     Ok(Literal::Decimal(text.to_string()))
-}
-
-/// Empty is allowed (`.5` has no whole part); anything else must be digits.
-fn digits_only(text: &str) -> bool {
-    text.bytes().all(|byte| byte.is_ascii_digit())
-}
-
-/// `1.5` is `3/2`, `1.5e-2` is `3/200`: the decimal read exactly.
-fn decimal_to_rational(text: &str) -> BigRational {
-    let (mantissa, exponent) = match text.find(['e', 'E']) {
-        Some(position) => (
-            &text[..position],
-            text[position + 1..].parse::<i32>().unwrap_or(0),
-        ),
-        None => (text, 0),
-    };
-    let (whole, fraction) = match mantissa.split_once('.') {
-        Some((whole, fraction)) => (whole, fraction),
-        None => (mantissa, ""),
-    };
-    let digits: String = format!("{whole}{fraction}");
-    let numerator = digits.parse::<BigInt>().unwrap_or_else(|_| BigInt::from(0));
-    let scale = fraction.len() as i32 - exponent;
-    let ten = BigRational::from_integer(BigInt::from(10));
-    let mut value = BigRational::from_integer(numerator);
-    if scale > 0 {
-        value /= ten.pow(scale);
-    } else if scale < 0 {
-        value *= ten.pow(-scale);
-    }
-    value
 }
 
 /// The deepest nesting a typed line may reach. The device refuses far less, and
@@ -512,6 +370,11 @@ impl Parser {
                 let inner = self.parse_sum()?;
                 self.expect(Token::RightParen)?;
                 Ok(inner)
+            }
+            // `√` binds to the factor after it, as the device's key does.
+            Token::Sqrt => {
+                let inner = self.parse_power()?;
+                Ok(Expr::square_root(inner))
             }
             token => Err(ParseError::UnexpectedToken(token.describe())),
         }
