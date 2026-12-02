@@ -415,6 +415,14 @@ Still open, in the order they will bite:
   typed input like `1e999999999` / `9^9^9` hanging on big-int powers (now capped,
   with an `overflow` error). Display assumptions are still unverified against a
   device — an oracle pass is pending.
+- **2026-12-03 — CAS end to end.** Giac's replies now go through *our* parser, so a
+  symbolic answer comes back as the tree the user could have typed, and the CLI
+  reaches it: `--cas simplify "1/3+1/6"` → `1/2`, `--cas factor "x^2-1"` →
+  `(x - 1) * (x + 1)`, `--cas diff "x^3"` → `3 * x ^ 2`,
+  `--cas solve "x^2-4=0"` → `{-2, 2}` (Giac's `list[-2,2]` rewritten to the
+  device's braces), `--cas expand "(x+1)^2"` → `x ^ 2 + 2 * x + 1`. The parser grew
+  list literals (`{…}`) for that; a list still has no *value*, so `evaluate` refuses
+  one until P2's list type.
 - **2026-12-03 — the CAS boundary works.** `study-calc-cas` (commands, `Request`,
   `Answer`, `CasError`, and `supports()` so a CAS-less build can say so) plus
   `study-calc-giac` (one `giac.exe` call per command, banner lines stripped, reply

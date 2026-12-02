@@ -15,10 +15,10 @@ use std::path::PathBuf;
 use std::process::{Command as Process, Stdio};
 use std::time::{Duration, Instant};
 
-use num_bigint::BigInt;
-use num_rational::BigRational;
 use study_calc_cas::{Answer, Cas, CasError, Command, Request};
-use study_calc_value::{Expr, Number};
+use study_calc_eval::evaluate;
+use study_calc_parse::parse;
+use study_calc_value::{Number, Settings};
 
 /// How long one command may take before the child is killed.
 const TIMEOUT: Duration = Duration::from_secs(15);
@@ -166,59 +166,41 @@ fn is_noise(line: &str) -> bool {
         .any(|prefix| line.starts_with(prefix))
 }
 
-/// Giac's text as one of our values. Anything we cannot represent yet is an
-/// honest `Unparsed`, never a string on the screen.
+/// Giac's text as one of our values.
+///
+/// The reply is read by our own parser, so a symbolic answer comes back as the
+/// same tree the user could have typed: `(x-1)*(x+1)` stays a product, and
+/// Giac's `list[-2,2]` becomes the device's `{-2, 2}`. An answer we cannot read
+/// is an honest `Unparsed`, never a string on the screen.
 fn parse_reply(reply: &str) -> Result<Answer, CasError> {
     let text = reply.trim();
-    if let Some(number) = parse_number(text) {
-        return Ok(Answer::Value(number));
+    if text.is_empty() || text == "undef" || text.contains("infinity") || text == "inf" {
+        return Err(CasError::Failed(reply.to_string()));
     }
-    if text == "pi" {
-        return Ok(Answer::Symbolic(Expr::pi()));
+    let normalised = normalise(text);
+    let expression = parse(&normalised).map_err(|_| CasError::Unparsed(reply.to_string()))?;
+
+    // A reply that evaluates to a number is a value the calculator can show
+    // directly; anything with a symbol in it stays a tree for the display.
+    match evaluate(&expression, &Settings::default()) {
+        Ok(Number::Symbolic(_)) | Err(_) => Ok(Answer::Symbolic(expression)),
+        Ok(value) => Ok(Answer::Value(value)),
     }
-    if let Some(inner) = text.strip_prefix("sqrt(").and_then(|r| r.strip_suffix(')')) {
-        if let Some(radicand) = parse_number(inner) {
-            return Ok(Answer::Symbolic(Expr::square_root(radicand.to_expr())));
-        }
-    }
-    // `-sqrt(2)` and friends: a leading minus on a recognised symbol.
-    if let Some(rest) = text.strip_prefix('-') {
-        if let Ok(Answer::Symbolic(expression)) = parse_reply(rest) {
-            return Ok(Answer::Symbolic(study_calc_value::Expr::Neg(Box::new(
-                expression,
-            ))));
-        }
-    }
-    Err(CasError::Unparsed(reply.to_string()))
 }
 
-/// An integer, a fraction `a/b`, or a decimal.
-fn parse_number(text: &str) -> Option<Number> {
-    let text = text.trim();
-    let (negative, body) = match text.strip_prefix('-') {
-        Some(rest) => (true, rest),
-        None => (false, text),
-    };
-    let value = if let Some((numerator, denominator)) = body.split_once('/') {
-        let numerator = numerator.parse::<BigInt>().ok()?;
-        let denominator = denominator.parse::<BigInt>().ok()?;
-        if denominator == BigInt::from(0) {
-            return None;
-        }
-        Number::rational(BigRational::new(numerator, denominator))
-    } else if body.chars().all(|c| c.is_ascii_digit()) && !body.is_empty() {
-        Number::rational(BigRational::from_integer(body.parse::<BigInt>().ok()?))
-    } else if body.contains('.') {
-        Number::approx(body.parse::<f64>().ok()?)
-    } else {
-        return None;
-    };
-    Some(if negative { value.neg() } else { value })
+/// Giac's spelling to ours: its list constructor is written `list[...]`.
+fn normalise(text: &str) -> String {
+    match text.strip_prefix("list[") {
+        // `list[-2,2]` is the device's `{-2, 2}`.
+        Some(inner) => format!("{{{}}}", inner.strip_suffix(']').unwrap_or(inner)),
+        None => text.to_string(),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use study_calc_value::Expr;
 
     fn giac() -> Option<Giac> {
         let system = Giac::discover().ok()?;
@@ -227,12 +209,32 @@ mod tests {
     }
 
     #[test]
-    fn a_pipe_of_numbers_and_fractions_reads_back() {
-        assert_eq!(parse_number("42").unwrap(), Number::integer(42));
-        assert_eq!(parse_number("-7").unwrap(), Number::integer(-7));
-        assert_eq!(parse_number("1/2").unwrap(), Number::exact(1, 2));
-        assert_eq!(parse_number("1.5").unwrap(), Number::approx(1.5));
-        assert!(parse_number("x+1").is_none());
+    fn a_plain_number_comes_back_as_a_value() {
+        assert_eq!(parse_reply("42"), Ok(Answer::Value(Number::integer(42))));
+        assert_eq!(parse_reply("-7"), Ok(Answer::Value(Number::integer(-7))));
+        assert_eq!(parse_reply("1/2"), Ok(Answer::Value(Number::exact(1, 2))));
+        assert_eq!(parse_reply("1.5"), Ok(Answer::Value(Number::approx(1.5))));
+    }
+
+    #[test]
+    fn a_symbolic_reply_comes_back_as_our_own_tree() {
+        // Giac's product is read by our parser, not kept as text.
+        let answer = parse_reply("(x-1)*(x+1)").expect("reads");
+        let Answer::Symbolic(expression) = answer else {
+            panic!("symbolic");
+        };
+        assert_eq!(expression.to_string(), "(x - 1) * (x + 1)");
+        // An answer that is neither a number nor readable is refused, not shown.
+        assert!(matches!(parse_reply("a:=1"), Err(CasError::Unparsed(_))));
+    }
+
+    #[test]
+    fn a_solve_list_becomes_the_devices_braces() {
+        let answer = parse_reply("list[-2,2]").expect("reads");
+        let Answer::Symbolic(expression) = answer else {
+            panic!("symbolic");
+        };
+        assert_eq!(expression.to_string(), "{-2, 2}");
     }
 
     #[test]
@@ -246,13 +248,14 @@ mod tests {
 
     #[test]
     fn replies_we_cannot_hold_are_reported_not_printed() {
-        assert_eq!(
-            parse_reply("(x-1)*(x+1)"),
-            Err(CasError::Unparsed("(x-1)*(x+1)".to_string()))
-        );
+        assert!(matches!(parse_reply("a:=1"), Err(CasError::Unparsed(_))));
         assert_eq!(
             parse_reply("sqrt(2)"),
             Ok(Answer::Symbolic(Expr::square_root(Expr::integer(2))))
+        );
+        assert_eq!(
+            parse_reply("undef"),
+            Err(CasError::Failed("undef".to_string()))
         );
     }
 

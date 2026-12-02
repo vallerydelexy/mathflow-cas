@@ -11,9 +11,9 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-num-bigint = { workspace = true }
-num-rational = { workspace = true }
 study-calc-cas = { workspace = true }
+study-calc-eval = { workspace = true }
+study-calc-parse = { workspace = true }
 study-calc-value = { workspace = true }
 
 [lints]

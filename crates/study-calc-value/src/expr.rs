@@ -132,6 +132,8 @@ pub enum Expr {
     Call(String, Vec<Expr>),
     /// A bare name: a constant, or a variable.
     Name(String),
+    /// A list, as the device writes it: `{1, 2, 3}`.
+    List(Vec<Expr>),
 }
 
 impl Expr {
@@ -232,6 +234,16 @@ fn write_expr(expression: &Expr, f: &mut fmt::Formatter<'_>, minimum: u8) -> fmt
             f.write_str(")")?;
         }
         Expr::Name(name) => f.write_str(name)?,
+        Expr::List(items) => {
+            f.write_str("{")?;
+            for (index, item) in items.iter().enumerate() {
+                if index > 0 {
+                    f.write_str(", ")?;
+                }
+                write_expr(item, f, 0)?;
+            }
+            f.write_str("}")?;
+        }
     }
 
     if parenthesised {
@@ -278,6 +290,12 @@ mod tests {
             .to_string(),
             "√2 / 2"
         );
+    }
+
+    #[test]
+    fn a_list_prints_with_braces_as_the_device_writes_it() {
+        let list = Expr::List(vec![Expr::integer(-2), Expr::integer(2)]);
+        assert_eq!(list.to_string(), "{-2, 2}");
     }
 
     #[test]

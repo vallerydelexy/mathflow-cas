@@ -60,6 +60,9 @@ enum Token {
     RightParen,
     /// `√`, which the display prints and the device's key inserts.
     Sqrt,
+    /// `{` … `}`, the device's list literal.
+    LeftBrace,
+    RightBrace,
     Comma,
     End,
 }
@@ -76,6 +79,8 @@ impl Token {
             Token::Caret => "^".into(),
             Token::LeftParen => "(".into(),
             Token::Sqrt => "√".into(),
+            Token::LeftBrace => "{".into(),
+            Token::RightBrace => "}".into(),
             Token::RightParen => ")".into(),
             Token::Comma => ",".into(),
             Token::End => "end of input".into(),
@@ -126,6 +131,14 @@ fn lex(input: &str) -> Result<Vec<Token>, ParseError> {
             }
             '√' => {
                 tokens.push(Token::Sqrt);
+                index += 1;
+            }
+            '{' => {
+                tokens.push(Token::LeftBrace);
+                index += 1;
+            }
+            '}' => {
+                tokens.push(Token::RightBrace);
                 index += 1;
             }
             '·' => {
@@ -375,6 +388,22 @@ impl Parser {
             Token::Sqrt => {
                 let inner = self.parse_power()?;
                 Ok(Expr::square_root(inner))
+            }
+            // `{1, 2, 3}` is a list, as on the device's list key.
+            Token::LeftBrace => {
+                let mut items = Vec::new();
+                if *self.peek() != Token::RightBrace {
+                    loop {
+                        items.push(self.parse_sum()?);
+                        if *self.peek() == Token::Comma {
+                            self.advance();
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                self.expect(Token::RightBrace)?;
+                Ok(Expr::List(items))
             }
             token => Err(ParseError::UnexpectedToken(token.describe())),
         }

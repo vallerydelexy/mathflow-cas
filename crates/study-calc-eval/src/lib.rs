@@ -46,6 +46,8 @@ pub enum EvalError {
     Overflow,
     /// The device's `"Error: Non-real result"`, e.g. `sqrt(-1)` in Real format.
     NonReal,
+    /// A list has no value yet: the list type arrives with P2.
+    ListNotSupported,
 }
 
 impl fmt::Display for EvalError {
@@ -64,6 +66,7 @@ impl fmt::Display for EvalError {
             EvalError::Syntax(message) => write!(f, "{message}"),
             EvalError::Overflow => f.write_str("overflow"),
             EvalError::NonReal => f.write_str("\"Error: Non-real result\""),
+            EvalError::ListNotSupported => f.write_str("lists are not supported yet"),
         }
     }
 }
@@ -119,6 +122,7 @@ fn evaluate_exact(expression: &Expr, settings: &Settings) -> Result<Number, Eval
             call(name, &values, settings)
         }
         Expr::Name(name) => constant(name, settings),
+        Expr::List(_) => Err(EvalError::ListNotSupported),
     }
 }
 

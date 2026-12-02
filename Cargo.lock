@@ -131,7 +131,9 @@ name = "study-calc-app"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "study-calc-cas",
  "study-calc-eval",
+ "study-calc-giac",
  "study-calc-parse",
  "study-calc-value",
  "toml",
@@ -160,9 +162,9 @@ dependencies = [
 name = "study-calc-giac"
 version = "0.1.0"
 dependencies = [
- "num-bigint",
- "num-rational",
  "study-calc-cas",
+ "study-calc-eval",
+ "study-calc-parse",
  "study-calc-value",
 ]
 

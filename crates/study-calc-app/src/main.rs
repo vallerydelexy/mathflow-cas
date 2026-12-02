@@ -10,7 +10,9 @@
 use std::io::{self, BufRead, Write};
 use std::process::ExitCode;
 
+use study_calc_cas::{Answer, Cas, Command, Request};
 use study_calc_eval::evaluate_str;
+use study_calc_giac::Giac;
 use study_calc_value::{format, AngleUnit, FloatMode, NumberMode, Settings};
 
 const HELP: &str = "\
@@ -23,6 +25,9 @@ options:
   --deg, --rad, --grad   angle unit (default: rad)
   --exact, --auto, --approx
                          Calculation Mode (default: auto, as the device)
+  --cas <command>        ask the algebra system: simplify, expand, factor,
+                         solve, diff, integrate or approx
+  --var <name>           the variable those commands work on (default: x)
   --float                Display Digits = Float (12 significant digits)
   --fix N                Display Digits = Fix N
   --sci N                Display Digits = Sci N
@@ -32,10 +37,26 @@ options:
 fn main() -> ExitCode {
     let mut settings = Settings::default();
     let mut expressions: Vec<String> = Vec::new();
+    let mut cas: Option<Command> = None;
+    let mut variable: Option<String> = None;
     let mut args = std::env::args().skip(1);
 
     while let Some(argument) = args.next() {
         match argument.as_str() {
+            "--cas" => {
+                let Some(name) = args.next() else {
+                    eprintln!("error: --cas needs a command");
+                    return ExitCode::FAILURE;
+                };
+                let Some(command) = Command::ALL.iter().copied().find(|c| c.name() == name) else {
+                    eprintln!("error: unknown cas command {name}");
+                    return ExitCode::FAILURE;
+                };
+                cas = Some(command);
+            }
+            "--var" => {
+                variable = args.next();
+            }
             "--deg" => settings.angle = AngleUnit::Degree,
             "--rad" => settings.angle = AngleUnit::Radian,
             "--grad" => settings.angle = AngleUnit::Gradian,
@@ -63,10 +84,51 @@ fn main() -> ExitCode {
         }
     }
 
+    match cas {
+        Some(command) => run_cas(command, variable.as_deref(), &expressions, &settings),
+        None if expressions.is_empty() => repl(&settings),
+        None => run_all(&expressions, &settings),
+    }
+}
+
+/// Runs the algebra system over each expression and prints its answer.
+fn run_cas(
+    command: Command,
+    variable: Option<&str>,
+    expressions: &[String],
+    settings: &Settings,
+) -> ExitCode {
     if expressions.is_empty() {
-        repl(&settings)
+        eprintln!("error: --cas needs an expression");
+        return ExitCode::FAILURE;
+    }
+    let mut system = match Giac::discover() {
+        Ok(system) => system,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut failed = false;
+    for input in expressions {
+        let request = Request {
+            command,
+            input,
+            variable,
+        };
+        match system.run(request) {
+            Ok(Answer::Value(value)) => println!("{}", format(&value, settings)),
+            Ok(Answer::Symbolic(expression)) => println!("{expression}"),
+            Err(error) => {
+                eprintln!("{error}");
+                failed = true;
+            }
+        }
+    }
+    if failed {
+        ExitCode::FAILURE
     } else {
-        run_all(&expressions, &settings)
+        ExitCode::SUCCESS
     }
 }
 
