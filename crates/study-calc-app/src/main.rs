@@ -11,8 +11,9 @@ use std::io::{self, BufRead, Write};
 use std::process::ExitCode;
 
 use study_calc_cas::{Answer, Cas, Command, Request};
-use study_calc_eval::evaluate_str;
+use study_calc_eval::{evaluate_str, evaluate_with};
 use study_calc_giac::Giac;
+use study_calc_parse::parse;
 use study_calc_value::{format, AngleUnit, FloatMode, NumberMode, Settings};
 
 const HELP: &str = "\
@@ -99,6 +100,18 @@ fn main() -> ExitCode {
     }
 }
 
+/// `name(…)` when `name` is a command the algebra system offers.
+fn cas_entry(input: &str) -> Option<(Command, &str)> {
+    let open = input.find('(')?;
+    let name = input[..open].trim();
+    let command = Command::ALL
+        .iter()
+        .copied()
+        .find(|candidate| candidate.name() == name)?;
+    let body = input[open + 1..].strip_suffix(')')?;
+    Some((command, body))
+}
+
 /// Runs the algebra system over each expression and prints its answer.
 fn run_cas(
     command: Command,
@@ -178,8 +191,50 @@ fn run_all(expressions: &[String], settings: &Settings) -> ExitCode {
 }
 
 /// Evaluates one line and prints it; returns whether it worked.
+///
+/// With an algebra system installed, commands like `factor(x^2-1)` typed at the
+/// entry line go to it; without one they are unknown names, as on a CAS-less
+/// device.
 fn show(input: &str, settings: &Settings) -> bool {
-    match evaluate_str(input, settings) {
+    // A CAS command takes its argument as written: `solve(x^2-4=0, x)` has an `=`
+    // our entry grammar does not read, and the algebra system expects it.
+    let answer = match (cas_entry(input), Giac::discover()) {
+        (Some((command, body)), Ok(mut system)) => {
+            let (text, variable) = if command.takes_variable() {
+                match body.rsplit_once(',') {
+                    Some((expression, name)) => (expression.trim(), Some(name.trim())),
+                    None => (body.trim(), Some("x")),
+                }
+            } else {
+                (body.trim(), None)
+            };
+            system
+                .run(Request {
+                    command,
+                    input: text,
+                    variable,
+                })
+                .map(|answer| match answer {
+                    Answer::Value(value) => value,
+                    Answer::Symbolic(symbol) => {
+                        study_calc_value::Number::Symbolic(Box::new(symbol))
+                    }
+                })
+                .map_err(|error| error.to_string())
+        }
+        _ => match Giac::discover() {
+            Ok(mut system) => {
+                parse(input)
+                    .map_err(|error| error.to_string())
+                    .and_then(|expression| {
+                        evaluate_with(&expression, settings, &mut system)
+                            .map_err(|error| error.to_string())
+                    })
+            }
+            Err(_) => evaluate_str(input, settings).map_err(|error| error.to_string()),
+        },
+    };
+    match answer {
         Ok(value) => {
             let mut out = io::stdout().lock();
             let _ = writeln!(out, "{}", format(&value, settings));

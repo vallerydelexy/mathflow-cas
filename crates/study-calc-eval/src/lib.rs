@@ -19,6 +19,7 @@ use std::fmt;
 use num_bigint::BigInt;
 use num_rational::BigRational;
 use num_traits::{Signed, ToPrimitive};
+use study_calc_cas::{Answer, Cas, Command, Request};
 use study_calc_parse::{parse, BinOp, Expr};
 use study_calc_value::{AngleUnit, ComplexFormat, MathError, Number, NumberMode, Settings};
 
@@ -56,6 +57,10 @@ pub enum EvalError {
     UnknownUnit(String),
     /// A matrix function was given something that is not a matrix.
     NotAMatrix(String),
+    /// A command was typed without the argument it needs.
+    LexicalError,
+    /// The algebra system refused or failed.
+    Cas(String),
     /// Two units whose dimensions do not match.
     IncompatibleUnits(String, String),
 }
@@ -83,6 +88,8 @@ impl fmt::Display for EvalError {
             EvalError::NotAList(name) => write!(f, "{name} needs a list"),
             EvalError::UnknownUnit(name) => write!(f, "unknown unit: {name}"),
             EvalError::NotAMatrix(name) => write!(f, "{name} needs a matrix"),
+            EvalError::LexicalError => f.write_str("that command needs an argument"),
+            EvalError::Cas(message) => f.write_str(message),
             EvalError::IncompatibleUnits(a, b) => {
                 write!(f, "incompatible units: {a} and {b}")
             }
@@ -102,6 +109,49 @@ impl From<MathError> for EvalError {
 pub fn evaluate_str(input: &str, settings: &Settings) -> Result<Number, EvalError> {
     let expression = parse(input).map_err(|error| EvalError::Syntax(error.to_string()))?;
     evaluate(&expression, settings)
+}
+
+/// Evaluates with an algebra system on hand, so `factor(x^2-1)` typed at the
+/// entry line works like the device's menu command.
+///
+/// Only a command at the top of the expression goes to the CAS, which is how the
+/// device works too; the CAS's own answer becomes a value or a symbol.
+pub fn evaluate_with(
+    expression: &Expr,
+    settings: &Settings,
+    system: &mut dyn Cas,
+) -> Result<Number, EvalError> {
+    if let Expr::Call(name, args) = expression {
+        if let Some(command) = cas_command(name) {
+            let input = if command.takes_variable() {
+                match args.as_slice() {
+                    [body, variable] => format!("{body}={variable}"),
+                    _ => format!("{}", args.first().ok_or(EvalError::LexicalError)?),
+                }
+            } else {
+                args.first().map(ToString::to_string).unwrap_or_default()
+            };
+            let request = Request {
+                command,
+                input: &input,
+                variable: Some("x"),
+            };
+            return match system.run(request) {
+                Ok(Answer::Value(value)) => Ok(value),
+                Ok(Answer::Symbolic(symbol)) => Ok(Number::Symbolic(Box::new(symbol))),
+                Err(error) => Err(EvalError::Cas(error.to_string())),
+            };
+        }
+    }
+    evaluate(expression, settings)
+}
+
+/// The command a typed name asks the CAS for, when it is one.
+fn cas_command(name: &str) -> Option<Command> {
+    Command::ALL
+        .iter()
+        .copied()
+        .find(|command| command.name() == name)
 }
 
 /// Evaluates a parsed expression under `settings`.

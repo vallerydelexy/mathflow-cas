@@ -415,6 +415,11 @@ Still open, in the order they will bite:
   typed input like `1e999999999` / `9^9^9` hanging on big-int powers (now capped,
   with an `overflow` error). Display assumptions are still unverified against a
   device — an oracle pass is pending.
+- **2026-12-03 — polar complex and CAS at the entry line.** Complex values print as
+  `r·e^(θi)` in Polar format (in the document's angle unit). Typed commands go to
+  the algebra system with their argument **as written**, so
+  `solve(x^2-4=0)` → `{-2, 2}` and `integrate(x^2,x)` → `x ^ 3 / 3` work at the
+  entry line, not only behind `--cas`.
 - **2026-12-03 — regression and list operators.** `LinReg` (slope, intercept,
   r²), `QuadReg`, `ExpReg` by least squares on the normal equations, plus `sortA`
   and `augment`. `LinReg({1,2,3},{3,5,7})` → `{2., 1., 1.}`, a perfect fit.

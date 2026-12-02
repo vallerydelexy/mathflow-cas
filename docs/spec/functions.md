@@ -8,7 +8,7 @@ there yet. Nothing here is silently missing — an unimplemented name answers
 Measured conventions are marked **M** (checked on the device, see
 `display.md`); **A** means "assumed, needs an oracle pass".
 
-## Implemented (60)
+## Implemented (60 + entry commands)
 
 | Family | Names | Exactness |
 | --- | --- | --- |
@@ -22,6 +22,7 @@ Measured conventions are marked **M** (checked on the device, see
 | Aggregates | `min` `max` (variadic) | keeps the winning argument's exactness |
 | Complex | `i` `conj` `real` `imag` `arg` `abs` | exact parts (`i^2` is `-1`, `abs(3+4i)` is `5`); only where Complex Format allows it **M** |
 | Lists | `dim` `sum` `product` `mean` `median` `stdev`, and `{…}` literals | elementwise `+ - * /` on equal lengths; `mean`/`median` of exact input stay exact |
+| CAS entry | `simplify(...)` `expand(...)` `factor(...)` `solve(eq[, x])` `diff(expr[, x])` `integrate(expr[, x])` `approx(...)` as typed | routed to the algebra system with the argument **as written**, so `solve(x^2-4=0, x)` keeps its `=` |
 | Regression | `LinReg` `QuadReg` `ExpReg` | least squares on the normal equations; `LinReg` also reports `r²` |
 | List operators | `sortA` `augment` | — |
 | Distributions | `normPdf` `normCdf` `binomPdf` `chi2Cdf` `tcdf` | decimals; `erf` (A&S 7.1.26, normalised so `erf(0)` is 0), regularized gamma and beta by series/continued fraction; `binomPdf` is exact in its combinatorics |
@@ -45,7 +46,7 @@ Grouped by the device's own menus, in the order P2 will take them:
 | Constants | `c`, `g`, `h`, `G` | constants with units; the unit type is in |
 | Finance | `tvmPv`, `npv`, `irr` | the numeric library's shape |
 | Programming | `If`, `For`, `While`, local functions | the Program Editor (P7) |
-| CAS entry | `solve`, `factor`, `∫`, `Σ` as typed syntax | already reachable through `--cas`; typed syntax waits for P1's parser work |
+| CAS entry, remaining | `∫(f, x, a, b)`, `Σ(f, k, a, b)` as typed syntax | the commands above work; the integral and sum signs need their own parser forms |
 
 ## How to grow this
 

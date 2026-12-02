@@ -649,6 +649,19 @@ pub fn format(value: &Number, settings: &Settings) -> String {
 /// `3+4i`, `i`, `-i`, `2.5+0.5i`; in Real format a complex value is refused by
 /// whoever produced it, so this only runs where complex answers are allowed.
 fn format_complex(complex: &Complex, settings: &Settings) -> String {
+    if settings.complex == ComplexFormat::Polar && !complex.im.is_zero() {
+        // `r·e^(θi)`, in the document's angle unit.
+        let modulus = complex.modulus().map_or(f64::NAN, |value| value.to_f64());
+        let mut angle = complex.argument();
+        angle = match settings.angle {
+            AngleUnit::Radian => angle,
+            AngleUnit::Degree => angle.to_degrees(),
+            AngleUnit::Gradian => angle.to_degrees() / 0.9,
+        };
+        let modulus = format(&Number::approx(modulus), settings);
+        let angle = format(&Number::approx(angle), settings);
+        return format!("{modulus}·e^({angle}i)");
+    }
     let re = format(&complex.re, settings);
     let im = format(&complex.im, settings);
     if complex.im.is_zero() {
@@ -872,6 +885,27 @@ mod tests {
         );
         assert_eq!(format(&i, &settings), "i");
         assert_eq!(format(&i.neg(), &settings), "-i");
+    }
+
+    #[test]
+    fn polar_complex_prints_a_modulus_and_an_angle() {
+        let polar = Settings {
+            complex: ComplexFormat::Polar,
+            ..Settings::default()
+        };
+        let value = Number::Complex(Box::new(Complex::new(
+            Number::integer(3),
+            Number::integer(4),
+        )));
+        // 3+4i is 5 at 0.9273 radians.
+        assert_eq!(format(&value, &polar), "5.·e^(0.927295218002i)");
+        let degrees = Settings {
+            angle: AngleUnit::Degree,
+            ..polar
+        };
+        assert_eq!(format(&value, &degrees), "5.·e^(53.1301023542i)");
+        // A real number has no angle.
+        assert_eq!(format(&Number::integer(4), &polar), "4");
     }
 
     #[test]
