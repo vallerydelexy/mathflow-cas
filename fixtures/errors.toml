@@ -129,3 +129,11 @@ error = "needs a matrix"
 [[case]]
 input = "inv([1,2;2,4])"
 error = "undef"
+
+[[case]]
+input = "normCdf(0,1,0,0)"
+error = "undef"
+
+[[case]]
+input = "binomPdf(3,2,5)"
+error = "undef"

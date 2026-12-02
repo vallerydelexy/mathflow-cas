@@ -19,6 +19,7 @@ use std::fmt;
 pub mod complex;
 pub mod expr;
 pub mod matrix;
+pub mod stats;
 pub mod unit;
 
 pub use complex::Complex;

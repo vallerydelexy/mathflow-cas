@@ -512,6 +512,31 @@ pub const FUNCTIONS: &[Function] = &[
         arity: Arity::Fixed(1),
         eval: |a, _| row_reduced(&a[0]),
     },
+    Function {
+        name: "normPdf",
+        arity: Arity::Range(1, 3),
+        eval: |a, _| normal_density(a),
+    },
+    Function {
+        name: "normCdf",
+        arity: Arity::Range(1, 4),
+        eval: |a, _| normal_probability(a),
+    },
+    Function {
+        name: "binomPdf",
+        arity: Arity::Fixed(3),
+        eval: |a, _| binomial_probability(a),
+    },
+    Function {
+        name: "chi2Cdf",
+        arity: Arity::Fixed(2),
+        eval: |a, _| chi_square_probability(a),
+    },
+    Function {
+        name: "tcdf",
+        arity: Arity::Fixed(2),
+        eval: |a, _| student_probability(a),
+    },
 ];
 
 /// The library entry called `name`.
@@ -687,6 +712,75 @@ fn permutations(n: &Number, r: &Number) -> Result<Number, EvalError> {
         step += 1;
     }
     Ok(Number::rational(BigRational::from_integer(result)))
+}
+
+/// `normPdf(x[, μ, σ])`: the standard normal density when the moments are left
+/// out, as the device does.
+fn normal_density(args: &[Number]) -> Result<Number, EvalError> {
+    let x = args[0].to_f64();
+    let mean = args.get(1).map_or(0.0, Number::to_f64);
+    let deviation = args.get(2).map_or(1.0, Number::to_f64);
+    if deviation <= 0.0 {
+        return Err(EvalError::Math(MathError::Domain));
+    }
+    approximate(study_calc_value::stats::normal_pdf(x, mean, deviation))
+}
+
+/// `normCdf(low, high[, μ, σ])` is the device's form; with one argument it is
+/// `P(X ≤ x)`.
+fn normal_probability(args: &[Number]) -> Result<Number, EvalError> {
+    let stats = study_calc_value::stats::normal_cdf;
+    match args.len() {
+        1 => approximate(stats(args[0].to_f64(), 0.0, 1.0)),
+        2 => approximate(stats(args[1].to_f64(), 0.0, 1.0)),
+        _ => {
+            let low = args[0].to_f64();
+            let high = args[1].to_f64();
+            let mean = args[2].to_f64();
+            let deviation = args.get(3).map_or(1.0, Number::to_f64);
+            if deviation <= 0.0 {
+                return Err(EvalError::Math(MathError::Domain));
+            }
+            approximate(stats(high, mean, deviation) - stats(low, mean, deviation))
+        }
+    }
+}
+
+/// `binomPdf(n, p, k)`: exact in its combinatorics, decimal in its probability.
+fn binomial_probability(args: &[Number]) -> Result<Number, EvalError> {
+    let successes = as_exact_integer(&args[0], "binomPdf")?
+        .to_u64()
+        .ok_or(EvalError::Math(MathError::Domain))?;
+    let probability = args[1].to_f64();
+    let trials = as_exact_integer(&args[2], "binomPdf")?
+        .to_u64()
+        .ok_or(EvalError::Math(MathError::Domain))?;
+    if !(0.0..=1.0).contains(&probability) || successes > trials {
+        return Err(EvalError::Math(MathError::Domain));
+    }
+    approximate(study_calc_value::stats::binomial_pdf(
+        successes,
+        trials,
+        probability,
+    ))
+}
+
+fn chi_square_probability(args: &[Number]) -> Result<Number, EvalError> {
+    let x = args[0].to_f64();
+    let freedom = args[1].to_f64();
+    if freedom <= 0.0 {
+        return Err(EvalError::Math(MathError::Domain));
+    }
+    approximate(study_calc_value::stats::chi_square_cdf(x, freedom))
+}
+
+fn student_probability(args: &[Number]) -> Result<Number, EvalError> {
+    let t = args[0].to_f64();
+    let freedom = args[1].to_f64();
+    if freedom <= 0.0 {
+        return Err(EvalError::Math(MathError::Domain));
+    }
+    approximate(study_calc_value::stats::student_t_cdf(t, freedom))
 }
 
 fn as_matrix<'a>(value: &'a Number, name: &str) -> Result<&'a study_calc_value::Matrix, EvalError> {
@@ -1223,6 +1317,21 @@ mod tests {
         assert_eq!(shown("real(3+4i)", &rectangular), "3");
         assert_eq!(shown("imag(3+4i)", &rectangular), "4");
         assert_eq!(shown("abs(3+4i)", &rectangular), "5");
+    }
+
+    #[test]
+    fn distributions_answer_decimals() {
+        let settings = Settings::default();
+        assert_eq!(shown("normPdf(0)", &settings), "0.398942280401");
+        assert_eq!(shown("normCdf(0)", &settings), "0.5");
+        assert_eq!(shown("normCdf(1.96)", &settings), "0.975002173867");
+        assert_eq!(shown("binomPdf(3,0.5,5)", &settings), "0.3125");
+        assert_eq!(shown("chi2Cdf(7.815,3)", &settings), "0.950006097025");
+        assert_eq!(shown("tcdf(2.228,10)", &settings), "0.974994114091");
+        assert!(matches!(
+            evaluate_str("normCdf(0,1,0,0)", &settings),
+            Err(EvalError::Math(MathError::Domain))
+        ));
     }
 
     #[test]

@@ -218,3 +218,29 @@ expected = "[1., 0.; 0., 1.]"
 [[case]]
 input = "inv([1,2;3,4])"
 expected = "[-2., 1.; 1.5, -0.5]"
+
+# --- distributions --------------------------------------------------------
+
+[[case]]
+input = "normPdf(0)"
+expected = "0.398942280401"
+
+[[case]]
+input = "normCdf(0)"
+expected = "0.5"
+
+[[case]]
+input = "normCdf(1.96)"
+expected = "0.975002173867"
+
+[[case]]
+input = "binomPdf(3,0.5,5)"
+expected = "0.3125"
+
+[[case]]
+input = "chi2Cdf(7.815,3)"
+expected = "0.950006097025"
+
+[[case]]
+input = "tcdf(2.228,10)"
+expected = "0.974994114091"
