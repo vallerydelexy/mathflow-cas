@@ -18,10 +18,12 @@ use std::fmt;
 
 pub mod complex;
 pub mod expr;
+pub mod matrix;
 pub mod unit;
 
 pub use complex::Complex;
 pub use expr::{BinOp, Expr, Literal};
+pub use matrix::Matrix;
 pub use unit::{Quantity, Unit};
 
 use num_bigint::BigInt;
@@ -49,6 +51,8 @@ pub enum Number {
     List(Vec<Number>),
     /// A value with a physical unit: `10_ft`.
     Quantity(Box<Quantity>),
+    /// A matrix: `[1, 2; 3, 4]`.
+    Matrix(Box<Matrix>),
 }
 
 /// Why an operation has no value.
@@ -107,6 +111,7 @@ impl Number {
             Number::Complex(complex) => complex.re.is_exact() && complex.im.is_exact(),
             Number::List(items) => items.iter().all(Number::is_exact),
             Number::Quantity(quantity) => quantity.value.is_exact(),
+            Number::Matrix(matrix) => matrix.is_exact(),
             Number::Approx(_) => false,
         }
     }
@@ -139,6 +144,13 @@ impl Number {
                 Box::new(quantity.value.to_expr()),
                 Box::new(Expr::Name(format!("_{}", quantity.unit))),
             ),
+            Number::Matrix(matrix) => Expr::Matrix(
+                matrix
+                    .rows
+                    .iter()
+                    .map(|row| row.iter().map(Number::to_expr).collect())
+                    .collect(),
+            ),
         }
     }
 
@@ -154,7 +166,9 @@ impl Number {
             Number::Quantity(quantity) if quantity.unit.is_dimensionless() => {
                 quantity.value.to_f64()
             }
-            Number::Complex(_) | Number::List(_) | Number::Quantity(_) => f64::NAN,
+            Number::Complex(_) | Number::List(_) | Number::Quantity(_) | Number::Matrix(_) => {
+                f64::NAN
+            }
         }
     }
 
@@ -168,6 +182,7 @@ impl Number {
             Number::Complex(complex) => complex.re.is_zero() && complex.im.is_zero(),
             Number::List(items) => items.is_empty(),
             Number::Quantity(quantity) => quantity.value.is_zero(),
+            Number::Matrix(_) => false,
         }
     }
 
@@ -373,6 +388,13 @@ impl Number {
             Number::Complex(complex) => Number::Complex(Box::new(complex.neg())),
             Number::List(items) => Number::List(items.iter().map(Number::neg).collect()),
             Number::Quantity(quantity) => Number::Quantity(Box::new(quantity.neg())),
+            Number::Matrix(matrix) => Number::Matrix(Box::new(Matrix {
+                rows: matrix
+                    .rows
+                    .iter()
+                    .map(|row| row.iter().map(Number::neg).collect())
+                    .collect(),
+            })),
         }
     }
 
@@ -393,6 +415,7 @@ impl Number {
             Number::Quantity(quantity) => {
                 Number::Quantity(Box::new(Quantity::new(quantity.value.abs(), quantity.unit)))
             }
+            Number::Matrix(_) => Number::symbolic(Expr::Call("abs".into(), vec![self.to_expr()])),
         }
     }
 
@@ -410,7 +433,8 @@ impl Number {
                 | Number::Symbolic(_)
                 | Number::Complex(_)
                 | Number::List(_)
-                | Number::Quantity(_) => Number::integer(1),
+                | Number::Quantity(_)
+                | Number::Matrix(_) => Number::integer(1),
             });
         }
         match self {
@@ -435,7 +459,7 @@ impl Number {
                     Ok(result)
                 }
             }
-            Number::List(_) => Err(MathError::Domain),
+            Number::List(_) | Number::Matrix(_) => Err(MathError::Domain),
             // `(10_m)^2` keeps its unit; only whole exponents make sense here.
             Number::Quantity(quantity) => Ok(Number::Quantity(Box::new(Quantity::new(
                 quantity.value.pow_integer(exponent)?,
@@ -466,7 +490,7 @@ impl Number {
             Number::Quantity(quantity) if quantity.unit.is_dimensionless() => {
                 quantity.value.as_rational()
             }
-            Number::Quantity(_) => None,
+            Number::Quantity(_) | Number::Matrix(_) => None,
         }
     }
 }
@@ -591,6 +615,19 @@ pub fn format(value: &Number, settings: &Settings) -> String {
             format!("{{{}}}", parts.join(", "))
         }
         Number::Complex(complex) => format_complex(complex, settings),
+        Number::Matrix(matrix) => {
+            let rows: Vec<String> = matrix
+                .rows
+                .iter()
+                .map(|row| {
+                    row.iter()
+                        .map(|cell| format(cell, settings))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                })
+                .collect();
+            format!("[{}]", rows.join("; "))
+        }
         Number::Quantity(quantity) => {
             let value = format(&quantity.value, settings);
             if quantity.unit.is_dimensionless() {

@@ -151,10 +151,12 @@ impl<'a> Curve<'a> {
         match evaluate(&substituted, &self.settings) {
             Ok(Number::Exact(rational)) => rational.to_f64(),
             Ok(Number::Approx(value)) => Some(value),
-            // A symbol, a complex value or a list has no single y to plot.
-            Ok(
-                Number::Symbolic(_) | Number::Complex(_) | Number::List(_) | Number::Quantity(_),
-            )
+            // A symbol, a complex value, a list or a matrix has no single y.
+            Ok(Number::Symbolic(_))
+            | Ok(Number::Complex(_))
+            | Ok(Number::List(_))
+            | Ok(Number::Quantity(_))
+            | Ok(Number::Matrix(_))
             | Err(_) => None,
         }
     }
@@ -182,6 +184,15 @@ fn substitute(expression: &Expr, variable: &str, x: f64) -> Expr {
             items
                 .iter()
                 .map(|item| substitute(item, variable, x))
+                .collect(),
+        ),
+        Expr::Matrix(rows) => Expr::Matrix(
+            rows.iter()
+                .map(|row| {
+                    row.iter()
+                        .map(|cell| substitute(cell, variable, x))
+                        .collect()
+                })
                 .collect(),
         ),
     }

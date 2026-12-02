@@ -134,6 +134,8 @@ pub enum Expr {
     Name(String),
     /// A list, as the device writes it: `{1, 2, 3}`.
     List(Vec<Expr>),
+    /// A matrix, as the device writes it: `[1, 2; 3, 4]`.
+    Matrix(Vec<Vec<Expr>>),
 }
 
 impl Expr {
@@ -243,6 +245,21 @@ fn write_expr(expression: &Expr, f: &mut fmt::Formatter<'_>, minimum: u8) -> fmt
                 write_expr(item, f, 0)?;
             }
             f.write_str("}")?;
+        }
+        Expr::Matrix(rows) => {
+            f.write_str("[")?;
+            for (index, row) in rows.iter().enumerate() {
+                if index > 0 {
+                    f.write_str("; ")?;
+                }
+                for (position, cell) in row.iter().enumerate() {
+                    if position > 0 {
+                        f.write_str(", ")?;
+                    }
+                    write_expr(cell, f, 0)?;
+                }
+            }
+            f.write_str("]")?;
         }
     }
 

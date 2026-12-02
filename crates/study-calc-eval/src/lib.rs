@@ -54,6 +54,8 @@ pub enum EvalError {
     NotAList(String),
     /// A unit symbol the calculator does not know.
     UnknownUnit(String),
+    /// A matrix function was given something that is not a matrix.
+    NotAMatrix(String),
     /// Two units whose dimensions do not match.
     IncompatibleUnits(String, String),
 }
@@ -80,6 +82,7 @@ impl fmt::Display for EvalError {
             }
             EvalError::NotAList(name) => write!(f, "{name} needs a list"),
             EvalError::UnknownUnit(name) => write!(f, "unknown unit: {name}"),
+            EvalError::NotAMatrix(name) => write!(f, "{name} needs a matrix"),
             EvalError::IncompatibleUnits(a, b) => {
                 write!(f, "incompatible units: {a} and {b}")
             }
@@ -156,6 +159,19 @@ fn evaluate_exact(expression: &Expr, settings: &Settings) -> Result<Number, Eval
             .map(|item| evaluate_exact(item, settings))
             .collect::<Result<Vec<_>, _>>()
             .map(Number::List),
+        Expr::Matrix(rows) => {
+            let mut evaluated = Vec::with_capacity(rows.len());
+            for row in rows {
+                evaluated.push(
+                    row.iter()
+                        .map(|cell| evaluate_exact(cell, settings))
+                        .collect::<Result<Vec<_>, _>>()?,
+                );
+            }
+            study_calc_value::Matrix::new(evaluated)
+                .map(|matrix| Number::Matrix(Box::new(matrix)))
+                .map_err(EvalError::Math)
+        }
     }
 }
 
@@ -471,6 +487,31 @@ pub const FUNCTIONS: &[Function] = &[
         arity: Arity::Fixed(1),
         eval: |a, _| standard_deviation(&a[0]),
     },
+    Function {
+        name: "det",
+        arity: Arity::Fixed(1),
+        eval: |a, _| determinant(&a[0]),
+    },
+    Function {
+        name: "transpose",
+        arity: Arity::Fixed(1),
+        eval: |a, _| transpose(&a[0]),
+    },
+    Function {
+        name: "identity",
+        arity: Arity::Fixed(1),
+        eval: |a, _| identity(&a[0]),
+    },
+    Function {
+        name: "inv",
+        arity: Arity::Fixed(1),
+        eval: |a, _| inverse(&a[0]),
+    },
+    Function {
+        name: "rref",
+        arity: Arity::Fixed(1),
+        eval: |a, _| row_reduced(&a[0]),
+    },
 ];
 
 /// The library entry called `name`.
@@ -648,6 +689,51 @@ fn permutations(n: &Number, r: &Number) -> Result<Number, EvalError> {
     Ok(Number::rational(BigRational::from_integer(result)))
 }
 
+fn as_matrix<'a>(value: &'a Number, name: &str) -> Result<&'a study_calc_value::Matrix, EvalError> {
+    match value {
+        Number::Matrix(matrix) => Ok(matrix),
+        _ => Err(EvalError::NotAMatrix(name.to_string())),
+    }
+}
+
+fn determinant(value: &Number) -> Result<Number, EvalError> {
+    as_matrix(value, "det")?
+        .determinant()
+        .map_err(EvalError::Math)
+}
+
+fn transpose(value: &Number) -> Result<Number, EvalError> {
+    Ok(Number::Matrix(Box::new(
+        as_matrix(value, "transpose")?.transpose(),
+    )))
+}
+
+fn identity(value: &Number) -> Result<Number, EvalError> {
+    let size = as_exact_integer(value, "identity")?
+        .to_usize()
+        .ok_or(EvalError::Math(MathError::Domain))?;
+    if size == 0 || size > 64 {
+        return Err(EvalError::Math(MathError::Domain));
+    }
+    Ok(Number::Matrix(Box::new(
+        study_calc_value::Matrix::identity(size),
+    )))
+}
+
+fn inverse(value: &Number) -> Result<Number, EvalError> {
+    Ok(Number::Matrix(Box::new(
+        as_matrix(value, "inv")?
+            .inverse()
+            .map_err(EvalError::Math)?,
+    )))
+}
+
+fn row_reduced(value: &Number) -> Result<Number, EvalError> {
+    Ok(Number::Matrix(Box::new(
+        as_matrix(value, "rref")?.rref().map_err(EvalError::Math)?,
+    )))
+}
+
 fn as_list<'a>(value: &'a Number, name: &str) -> Result<&'a [Number], EvalError> {
     match value {
         Number::List(items) => Ok(items),
@@ -697,6 +783,13 @@ fn magnitude(value: &Number) -> Result<Number, EvalError> {
 }
 
 fn dimension(value: &Number) -> Result<Number, EvalError> {
+    if let Number::Matrix(matrix) = value {
+        let (rows, columns) = matrix.shape();
+        return Ok(Number::List(vec![
+            Number::integer(rows as i64),
+            Number::integer(columns as i64),
+        ]));
+    }
     Ok(Number::integer(as_list(value, "dim")?.len() as i64))
 }
 
@@ -788,6 +881,7 @@ fn square_root(value: &Number, settings: &Settings) -> Result<Number, EvalError>
         Number::Quantity(quantity) => Ok(Number::symbolic(Expr::square_root(
             quantity.value.to_expr(),
         ))),
+        Number::Matrix(_) => Err(EvalError::Math(MathError::Domain)),
         Number::Exact(rational) => {
             if rational.is_negative() {
                 return negative_root(value, settings);
@@ -1129,6 +1223,30 @@ mod tests {
         assert_eq!(shown("real(3+4i)", &rectangular), "3");
         assert_eq!(shown("imag(3+4i)", &rectangular), "4");
         assert_eq!(shown("abs(3+4i)", &rectangular), "5");
+    }
+
+    #[test]
+    fn matrices_answer_determinants_and_elimination() {
+        let settings = Settings::default();
+        assert_eq!(shown("[1,2;3,4]", &settings), "[1, 2; 3, 4]");
+        // Exact while every entry is exact.
+        assert_eq!(shown("det([1,2;3,4])", &settings), "-2");
+        assert_eq!(shown("det([2,0;0,3])", &settings), "6");
+        assert_eq!(shown("transpose([1,2;3,4])", &settings), "[1, 3; 2, 4]");
+        assert_eq!(shown("dim([1,2,3;4,5,6])", &settings), "{2, 3}");
+        assert_eq!(shown("identity(2)", &settings), "[1, 0; 0, 1]");
+        // Elimination goes through floats, as the device's display shows.
+        assert_eq!(shown("rref([1,2;3,4])", &settings), "[1., 0.; 0., 1.]");
+        assert_eq!(shown("inv([1,2;3,4])", &settings), "[-2., 1.; 1.5, -0.5]");
+        assert_eq!(shown("det([1,2;2,4])", &settings), "0");
+        assert!(matches!(
+            evaluate_str("det(3)", &settings),
+            Err(EvalError::NotAMatrix(_))
+        ));
+        assert!(matches!(
+            evaluate_str("inv([1,2;2,4])", &settings),
+            Err(EvalError::Math(MathError::Domain))
+        ));
     }
 
     #[test]

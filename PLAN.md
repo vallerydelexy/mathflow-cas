@@ -415,6 +415,11 @@ Still open, in the order they will bite:
   typed input like `1e999999999` / `9^9^9` hanging on big-int powers (now capped,
   with an `overflow` error). Display assumptions are still unverified against a
   device — an oracle pass is pending.
+- **2026-12-03 — matrices.** `Number::Matrix` with `[1, 2; 3, 4]` literals (the
+  parser grew `[` `]` `;`), `det` (exact for an exact square matrix, by
+  elimination), `transpose`, `identity`, `inv`, `rref` and `dim` of a matrix
+  (`{2, 3}`). A singular matrix answers `undef` rather than the remains of a failed
+  elimination. Five matrix functions, 171 fixtures.
 - **2026-12-03 — units.** `Number::Quantity` carries seven SI dimension
   exponents, a scale and the symbol it was written with: `10_m + 5_m` → `15_m`
   exactly, `1_m + 10_ft` → `4.048_m` (the left operand's unit, as the device

@@ -121,3 +121,11 @@ error = "incompatible units"
 [[case]]
 input = "1_banana"
 error = "unknown unit"
+
+[[case]]
+input = "det(3)"
+error = "needs a matrix"
+
+[[case]]
+input = "inv([1,2;2,4])"
+error = "undef"

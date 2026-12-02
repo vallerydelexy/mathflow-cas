@@ -8,7 +8,7 @@ there yet. Nothing here is silently missing — an unimplemented name answers
 Measured conventions are marked **M** (checked on the device, see
 `display.md`); **A** means "assumed, needs an oracle pass".
 
-## Implemented (45)
+## Implemented (50)
 
 | Family | Names | Exactness |
 | --- | --- | --- |
@@ -22,6 +22,7 @@ Measured conventions are marked **M** (checked on the device, see
 | Aggregates | `min` `max` (variadic) | keeps the winning argument's exactness |
 | Complex | `i` `conj` `real` `imag` `arg` `abs` | exact parts (`i^2` is `-1`, `abs(3+4i)` is `5`); only where Complex Format allows it **M** |
 | Lists | `dim` `sum` `product` `mean` `median` `stdev`, and `{…}` literals | elementwise `+ - * /` on equal lengths; `mean`/`median` of exact input stay exact |
+| Matrices | `[1, 2; 3, 4]` literals, `det` `transpose` `identity` `inv` `rref` | `det` is exact when every entry is exact; `inv`/`rref` eliminate over floats and say `undef` for a singular matrix |
 | Units | `_m _s _kg _A _K _mol _cd _g _Hz _N _J _W _C _V _Pa _min _h _ft _in _yd _mi _lb` | seven SI dimensions plus a scale; `+`/`-` convert into the left operand's unit and refuse unlike dimensions, `*`/`/` combine dimensions |
 
 Every entry carries its arity (`Fixed`, `Range`, `AtLeast`), so `max(1,2,3)` and
@@ -35,7 +36,7 @@ Grouped by the device's own menus, in the order P2 will take them:
 | --- | --- | --- |
 | Complex, remaining | `solve` over complex roots, polar format, complex `exp`/`ln` | polar printing; the arithmetics are in |
 | Lists, remaining | `sortA`, `seq`, `augment`, `Σ` over a list | `seq` needs a lambda form in the parser |
-| Matrices | `det`, `inv`, `rref`, `eigenvals`, `transpose` | a matrix value type |
+| Matrices, remaining | `eigenvals`/`eigenvecs`, `rowAdd`/`rowSwap`, `norm` | eigenvalue algorithms with their own tests and conventions |
 | Distributions | `normPdf`, `normCdf`, `tcdf`, `chi2cdf`, `binompdf` | special functions (`erf`, incomplete gamma) and a matrix type for regression |
 | Regression | `LinReg`, `QuadReg`, `ExpReg` | a matrix type |
 | Constants | `c`, `g`, `h`, `G` | constants with units; the unit type is in |

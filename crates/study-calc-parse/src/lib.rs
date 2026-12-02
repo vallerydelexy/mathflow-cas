@@ -63,6 +63,11 @@ enum Token {
     /// `{` … `}`, the device's list literal.
     LeftBrace,
     RightBrace,
+    /// `[` … `]`, a matrix.
+    LeftBracket,
+    RightBracket,
+    /// `;`, between a matrix's rows.
+    Semicolon,
     Comma,
     End,
 }
@@ -80,6 +85,9 @@ impl Token {
             Token::LeftParen => "(".into(),
             Token::Sqrt => "√".into(),
             Token::LeftBrace => "{".into(),
+            Token::LeftBracket => "[".into(),
+            Token::RightBracket => "]".into(),
+            Token::Semicolon => ";".into(),
             Token::RightBrace => "}".into(),
             Token::RightParen => ")".into(),
             Token::Comma => ",".into(),
@@ -135,6 +143,18 @@ fn lex(input: &str) -> Result<Vec<Token>, ParseError> {
             }
             '{' => {
                 tokens.push(Token::LeftBrace);
+                index += 1;
+            }
+            '[' => {
+                tokens.push(Token::LeftBracket);
+                index += 1;
+            }
+            ']' => {
+                tokens.push(Token::RightBracket);
+                index += 1;
+            }
+            ';' => {
+                tokens.push(Token::Semicolon);
                 index += 1;
             }
             '}' => {
@@ -388,6 +408,29 @@ impl Parser {
             Token::Sqrt => {
                 let inner = self.parse_power()?;
                 Ok(Expr::square_root(inner))
+            }
+            // `[1, 2; 3, 4]` is a matrix; rows end at `;`.
+            Token::LeftBracket => {
+                let mut rows = Vec::new();
+                loop {
+                    let mut row = Vec::new();
+                    loop {
+                        row.push(self.parse_sum()?);
+                        if *self.peek() == Token::Comma {
+                            self.advance();
+                        } else {
+                            break;
+                        }
+                    }
+                    rows.push(row);
+                    if *self.peek() == Token::Semicolon {
+                        self.advance();
+                    } else {
+                        break;
+                    }
+                }
+                self.expect(Token::RightBracket)?;
+                Ok(Expr::Matrix(rows))
             }
             // `{1, 2, 3}` is a list, as on the device's list key.
             Token::LeftBrace => {
