@@ -415,6 +415,16 @@ Still open, in the order they will bite:
   typed input like `1e999999999` / `9^9^9` hanging on big-int powers (now capped,
   with an `overflow` error). Display assumptions are still unverified against a
   device — an oracle pass is pending.
+- **2026-12-03 — graph mathematics, and CAS answers compared by meaning.**
+  `study-calc-graph` lands with `Window` (validation, `standard`, scale),
+  `Curve` (an expression plus the document settings, `None` where the device plots
+  nothing), sampling, trace, bisected zeros, intersections, golden-section
+  minima/maxima, central-difference slope, Simpson integral and `fit` (`ZoomFit`).
+  Nine tests, including that `sin(x)` at 30 is `1/2` only in degrees and that
+  `1/x` has no value at 0. Alongside it, `crates/study-calc-giac/tests/equivalence.rs`
+  enforces the plan's CAS rule: ten answers (`factor`, `expand`, `simplify`, `diff`,
+  `integrate`) are checked by `simplify(answer - expected) == 0`, so Giac's
+  ordering can never fail the suite on formatting.
 - **2026-12-03 — CAS end to end.** Giac's replies now go through *our* parser, so a
   symbolic answer comes back as the tree the user could have typed, and the CLI
   reaches it: `--cas simplify "1/3+1/6"` → `1/2`, `--cas factor "x^2-1"` →

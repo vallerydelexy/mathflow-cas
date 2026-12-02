@@ -18,6 +18,7 @@ toml = "0.9"
 study-calc-cas = { path = "crates/study-calc-cas", version = "0.1.0" }
 study-calc-eval = { path = "crates/study-calc-eval", version = "0.1.0" }
 study-calc-giac = { path = "crates/study-calc-giac", version = "0.1.0" }
+study-calc-graph = { path = "crates/study-calc-graph", version = "0.1.0" }
 study-calc-parse = { path = "crates/study-calc-parse", version = "0.1.0" }
 study-calc-value = { path = "crates/study-calc-value", version = "0.1.0" }
 

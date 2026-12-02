@@ -1,0 +1,20 @@
+[package]
+name = "study-calc-graph"
+description = "Graph mathematics for study-calc: window, sampling, trace, zeros, extrema, derivatives and integrals. No drawing."
+keywords = ["calculator", "graph", "math", "nspire"]
+categories = ["mathematics"]
+readme = "README.md"
+
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+num-traits = { workspace = true }
+study-calc-eval = { workspace = true }
+study-calc-parse = { workspace = true }
+study-calc-value = { workspace = true }
+
+[lints]
+workspace = true

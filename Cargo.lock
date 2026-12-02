@@ -169,6 +169,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "study-calc-graph"
+version = "0.1.0"
+dependencies = [
+ "num-traits",
+ "study-calc-eval",
+ "study-calc-parse",
+ "study-calc-value",
+]
+
+[[package]]
 name = "study-calc-parse"
 version = "0.1.0"
 dependencies = [
