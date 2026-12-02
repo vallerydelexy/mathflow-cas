@@ -154,3 +154,33 @@ expected = "{4, 6}"
 [[case]]
 input = "{1,2}*{3,4}"
 expected = "{3, 8}"
+
+# --- units ----------------------------------------------------------------
+
+[[case]]
+input = "10_m"
+expected = "10_m"
+
+[[case]]
+input = "10_m + 5_m"
+expected = "15_m"
+
+[[case]]
+input = "1_m + 10_ft"
+expected = "4.048_m"
+
+[[case]]
+input = "10_m - 2_m"
+expected = "8_m"
+
+[[case]]
+input = "2_m * 3_s"
+expected = "6_m*s"
+
+[[case]]
+input = "10_m/(2_s)"
+expected = "5_m*s^-1"
+
+[[case]]
+input = "60_min + 1_h"
+expected = "120._min"

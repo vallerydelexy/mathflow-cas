@@ -18,9 +18,11 @@ use std::fmt;
 
 pub mod complex;
 pub mod expr;
+pub mod unit;
 
 pub use complex::Complex;
 pub use expr::{BinOp, Expr, Literal};
+pub use unit::{Quantity, Unit};
 
 use num_bigint::BigInt;
 use num_rational::BigRational;
@@ -45,6 +47,8 @@ pub enum Number {
     Complex(Box<Complex>),
     /// A list: `{1, 2, 3}`.
     List(Vec<Number>),
+    /// A value with a physical unit: `10_ft`.
+    Quantity(Box<Quantity>),
 }
 
 /// Why an operation has no value.
@@ -102,6 +106,7 @@ impl Number {
             Number::Exact(_) | Number::Symbolic(_) => true,
             Number::Complex(complex) => complex.re.is_exact() && complex.im.is_exact(),
             Number::List(items) => items.iter().all(Number::is_exact),
+            Number::Quantity(quantity) => quantity.value.is_exact(),
             Number::Approx(_) => false,
         }
     }
@@ -129,6 +134,11 @@ impl Number {
                 )),
             ),
             Number::List(items) => Expr::List(items.iter().map(Number::to_expr).collect()),
+            Number::Quantity(quantity) => Expr::Bin(
+                BinOp::Mul,
+                Box::new(quantity.value.to_expr()),
+                Box::new(Expr::Name(format!("_{}", quantity.unit))),
+            ),
         }
     }
 
@@ -141,7 +151,10 @@ impl Number {
             // A symbol has no float until something approximates it.
             Number::Symbolic(_) => f64::NAN,
             Number::Complex(complex) if complex.is_real() => complex.re.to_f64(),
-            Number::Complex(_) | Number::List(_) => f64::NAN,
+            Number::Quantity(quantity) if quantity.unit.is_dimensionless() => {
+                quantity.value.to_f64()
+            }
+            Number::Complex(_) | Number::List(_) | Number::Quantity(_) => f64::NAN,
         }
     }
 
@@ -154,6 +167,16 @@ impl Number {
             Number::Symbolic(_) => false,
             Number::Complex(complex) => complex.re.is_zero() && complex.im.is_zero(),
             Number::List(items) => items.is_empty(),
+            Number::Quantity(quantity) => quantity.value.is_zero(),
+        }
+    }
+
+    /// The quantity behind the value, when it carries a unit.
+    #[must_use]
+    pub fn as_quantity(&self) -> Option<Quantity> {
+        match self {
+            Number::Quantity(quantity) => Some((**quantity).clone()),
+            _ => None,
         }
     }
 
@@ -194,6 +217,32 @@ impl Number {
             }
             (Number::List(a), Number::List(b)) if a.len() == b.len() => {
                 return Number::List(a.iter().zip(b).map(|(x, y)| x.add(y)).collect());
+            }
+            _ => {}
+        }
+        match (self.as_quantity(), other.as_quantity()) {
+            (Some(a), Some(b)) => {
+                return match a.add(&b) {
+                    Some(sum) => Number::Quantity(Box::new(sum)),
+                    // Unlike dimensions: keep it visible rather than pretending.
+                    None => Number::symbolic(Expr::Bin(
+                        BinOp::Add,
+                        Box::new(self.to_expr()),
+                        Box::new(other.to_expr()),
+                    )),
+                };
+            }
+            (Some(a), None) => {
+                let zero = Quantity::new(other.clone(), Unit::none());
+                if let Some(sum) = a.add(&zero) {
+                    return Number::Quantity(Box::new(sum));
+                }
+            }
+            (None, Some(b)) => {
+                let zero = Quantity::new(self.clone(), Unit::none());
+                if let Some(sum) = zero.add(&b) {
+                    return Number::Quantity(Box::new(sum));
+                }
             }
             _ => {}
         }
@@ -240,6 +289,15 @@ impl Number {
             }
             _ => {}
         }
+        if let (Some(a), Some(b)) = (self.as_quantity(), other.as_quantity()) {
+            return Number::Quantity(Box::new(a.mul(&b)));
+        }
+        if let Some(a) = self.as_quantity() {
+            return Number::Quantity(Box::new(a.mul(&Quantity::new(other.clone(), Unit::none()))));
+        }
+        if let Some(b) = other.as_quantity() {
+            return Number::Quantity(Box::new(Quantity::new(self.clone(), Unit::none()).mul(&b)));
+        }
         if self.is_zero() || other.is_zero() {
             return Number::integer(0);
         }
@@ -283,6 +341,13 @@ impl Number {
             }
             _ => {}
         }
+        if let Some(a) = self.as_quantity() {
+            let divisor = match other.as_quantity() {
+                Some(b) => b,
+                None => Quantity::new(other.clone(), Unit::none()),
+            };
+            return Ok(Number::Quantity(Box::new(a.div(&divisor)?)));
+        }
         if let (Number::Exact(a), Number::Exact(b)) = (self, other) {
             return Ok(Number::Exact(a / b));
         }
@@ -307,6 +372,7 @@ impl Number {
             Number::Symbolic(expression) => Number::symbolic(Expr::Neg(expression.clone())),
             Number::Complex(complex) => Number::Complex(Box::new(complex.neg())),
             Number::List(items) => Number::List(items.iter().map(Number::neg).collect()),
+            Number::Quantity(quantity) => Number::Quantity(Box::new(quantity.neg())),
         }
     }
 
@@ -324,6 +390,9 @@ impl Number {
                 vec![Number::Complex(complex.clone()).to_expr()],
             )),
             Number::List(items) => Number::List(items.iter().map(Number::abs).collect()),
+            Number::Quantity(quantity) => {
+                Number::Quantity(Box::new(Quantity::new(quantity.value.abs(), quantity.unit)))
+            }
         }
     }
 
@@ -337,9 +406,11 @@ impl Number {
             // prints, so it stays approximate.
             return Ok(match self {
                 Number::Approx(_) => Number::approx(1.0),
-                Number::Exact(_) | Number::Symbolic(_) | Number::Complex(_) | Number::List(_) => {
-                    Number::integer(1)
-                }
+                Number::Exact(_)
+                | Number::Symbolic(_)
+                | Number::Complex(_)
+                | Number::List(_)
+                | Number::Quantity(_) => Number::integer(1),
             });
         }
         match self {
@@ -365,6 +436,11 @@ impl Number {
                 }
             }
             Number::List(_) => Err(MathError::Domain),
+            // `(10_m)^2` keeps its unit; only whole exponents make sense here.
+            Number::Quantity(quantity) => Ok(Number::Quantity(Box::new(Quantity::new(
+                quantity.value.pow_integer(exponent)?,
+                quantity.unit,
+            )))),
         }
     }
 
@@ -387,6 +463,10 @@ impl Number {
                 _ => None,
             },
             Number::Approx(_) | Number::Symbolic(_) | Number::List(_) => None,
+            Number::Quantity(quantity) if quantity.unit.is_dimensionless() => {
+                quantity.value.as_rational()
+            }
+            Number::Quantity(_) => None,
         }
     }
 }
@@ -511,6 +591,14 @@ pub fn format(value: &Number, settings: &Settings) -> String {
             format!("{{{}}}", parts.join(", "))
         }
         Number::Complex(complex) => format_complex(complex, settings),
+        Number::Quantity(quantity) => {
+            let value = format(&quantity.value, settings);
+            if quantity.unit.is_dimensionless() {
+                value
+            } else {
+                format!("{value}_{}", quantity.unit)
+            }
+        }
         Number::Approx(number) => match settings.float {
             FloatMode::Auto => format_auto(*number, SIGNIFICANT_DIGITS),
             FloatMode::Float(digits) => format_auto(*number, usize::from(digits)),

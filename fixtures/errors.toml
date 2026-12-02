@@ -113,3 +113,11 @@ error = "needs a list"
 [[case]]
 input = "dim(7)"
 error = "needs a list"
+
+[[case]]
+input = "1_m + 1_s"
+error = "incompatible units"
+
+[[case]]
+input = "1_banana"
+error = "unknown unit"

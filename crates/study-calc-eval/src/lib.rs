@@ -52,6 +52,10 @@ pub enum EvalError {
     NotAWholeNumber(String),
     /// A list function was given something that is not a list.
     NotAList(String),
+    /// A unit symbol the calculator does not know.
+    UnknownUnit(String),
+    /// Two units whose dimensions do not match.
+    IncompatibleUnits(String, String),
 }
 
 impl fmt::Display for EvalError {
@@ -75,6 +79,10 @@ impl fmt::Display for EvalError {
                 write!(f, "{name} needs whole numbers")
             }
             EvalError::NotAList(name) => write!(f, "{name} needs a list"),
+            EvalError::UnknownUnit(name) => write!(f, "unknown unit: {name}"),
+            EvalError::IncompatibleUnits(a, b) => {
+                write!(f, "incompatible units: {a} and {b}")
+            }
         }
     }
 }
@@ -115,8 +123,21 @@ fn evaluate_exact(expression: &Expr, settings: &Settings) -> Result<Number, Eval
             let left = evaluate_exact(left, settings)?;
             let right = evaluate_exact(right, settings)?;
             match op {
-                BinOp::Add => Ok(left.add(&right)),
-                BinOp::Sub => Ok(left.sub(&right)),
+                BinOp::Add | BinOp::Sub => {
+                    if let (Some(a), Some(b)) = (left.as_quantity(), right.as_quantity()) {
+                        if a.unit.dims != b.unit.dims {
+                            return Err(EvalError::IncompatibleUnits(
+                                a.unit.to_string(),
+                                b.unit.to_string(),
+                            ));
+                        }
+                    }
+                    if *op == BinOp::Add {
+                        Ok(left.add(&right))
+                    } else {
+                        Ok(left.sub(&right))
+                    }
+                }
                 BinOp::Mul => Ok(left.mul(&right)),
                 BinOp::Div => Ok(left.div(&right)?),
                 BinOp::Pow => power(&left, &right, settings),
@@ -194,6 +215,14 @@ fn constant(name: &str, settings: &Settings) -> Result<Number, EvalError> {
         }),
         // Measured: with Real or Complex Format = Real, a non-real answer is an
         // error; with Rectangular it is `i`.
+        // `10_m` is ten times the metre: a unit is a value like any other.
+        unit if unit.starts_with('_') => match study_calc_value::unit::unit(&unit[1..]) {
+            Some(found) => Ok(Number::Quantity(Box::new(study_calc_value::Quantity::new(
+                Number::integer(1),
+                found,
+            )))),
+            None => Err(EvalError::UnknownUnit(unit.to_string())),
+        },
         "i" => match settings.complex {
             ComplexFormat::Real => Err(EvalError::NonReal),
             ComplexFormat::Rectangular | ComplexFormat::Polar => {
@@ -755,6 +784,10 @@ fn square_root(value: &Number, settings: &Settings) -> Result<Number, EvalError>
         Number::Symbolic(_) => Ok(Number::symbolic(Expr::square_root(value.to_expr()))),
         Number::Complex(_) => Ok(Number::symbolic(Expr::square_root(value.to_expr()))),
         Number::List(_) => Err(EvalError::ListNotSupported),
+        // `sqrt(4_m^2)` is `2_m`; anything else keeps the unit inside a symbol.
+        Number::Quantity(quantity) => Ok(Number::symbolic(Expr::square_root(
+            quantity.value.to_expr(),
+        ))),
         Number::Exact(rational) => {
             if rational.is_negative() {
                 return negative_root(value, settings);
@@ -1096,6 +1129,31 @@ mod tests {
         assert_eq!(shown("real(3+4i)", &rectangular), "3");
         assert_eq!(shown("imag(3+4i)", &rectangular), "4");
         assert_eq!(shown("abs(3+4i)", &rectangular), "5");
+    }
+
+    #[test]
+    fn units_convert_by_dimension() {
+        let settings = Settings::default();
+        // A unit is a value; arithmetic combines and converts it.
+        assert_eq!(shown("10_m", &settings), "10_m");
+        assert_eq!(shown("10_m + 5_m", &settings), "15_m");
+        // The answer is in the left operand's unit, as the device converts.
+        assert_eq!(shown("10_ft + 1_m", &settings), "13.280839895_ft");
+        assert_eq!(shown("1_m + 10_ft", &settings), "4.048_m");
+        assert_eq!(shown("10_m - 2_m", &settings), "8_m");
+        assert_eq!(shown("2_m * 3_s", &settings), "6_m*s");
+        // Implied multiplication binds with `/` left to right, as measured, so a
+        // compound divisor needs its parentheses.
+        assert_eq!(shown("10_m / (2_s)", &settings), "5_m*s^-1");
+        assert_eq!(shown("1_h", &settings), "1_h");
+        // An hour is 60 minutes exactly, but the conversion goes through a float.
+        assert_eq!(shown("60_min + 1_h", &settings), "120._min");
+        // Unlike dimensions are refused rather than silently added.
+        assert!(evaluate_str("1_m + 1_s", &settings).is_err());
+        assert!(matches!(
+            evaluate_str("1_banana", &settings),
+            Err(EvalError::UnknownUnit(_))
+        ));
     }
 
     #[test]

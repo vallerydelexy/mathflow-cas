@@ -415,6 +415,14 @@ Still open, in the order they will bite:
   typed input like `1e999999999` / `9^9^9` hanging on big-int powers (now capped,
   with an `overflow` error). Display assumptions are still unverified against a
   device — an oracle pass is pending.
+- **2026-12-03 — units.** `Number::Quantity` carries seven SI dimension
+  exponents, a scale and the symbol it was written with: `10_m + 5_m` → `15_m`
+  exactly, `1_m + 10_ft` → `4.048_m` (the left operand's unit, as the device
+  converts), `2_m * 3_s` → `6_m*s`, `10_m/(2_s)` → `5_m*s^-1`,
+  `1_m + 1_s` → `incompatible units: m and s`, and `1_banana` → `unknown unit`.
+  The registry is a table of 23 named units. A conversion goes through a float
+  (`60_min + 1_h` → `120._min`). Matrices, distributions and regression still
+  block the rest of P2.
 - **2026-12-03 — complex and list values.** `Number` grew `Complex` (exact parts,
   `i^2 = -1`, `abs(3+4i) = 5`) and `List` (elementwise `+ - * /`), and the function
   library reached 39 entries with `i`, `conj`, `real`, `imag`, `arg`, `dim`, `sum`,

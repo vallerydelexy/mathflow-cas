@@ -152,7 +152,10 @@ impl<'a> Curve<'a> {
             Ok(Number::Exact(rational)) => rational.to_f64(),
             Ok(Number::Approx(value)) => Some(value),
             // A symbol, a complex value or a list has no single y to plot.
-            Ok(Number::Symbolic(_) | Number::Complex(_) | Number::List(_)) | Err(_) => None,
+            Ok(
+                Number::Symbolic(_) | Number::Complex(_) | Number::List(_) | Number::Quantity(_),
+            )
+            | Err(_) => None,
         }
     }
 }

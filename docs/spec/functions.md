@@ -8,7 +8,7 @@ there yet. Nothing here is silently missing — an unimplemented name answers
 Measured conventions are marked **M** (checked on the device, see
 `display.md`); **A** means "assumed, needs an oracle pass".
 
-## Implemented (39)
+## Implemented (45)
 
 | Family | Names | Exactness |
 | --- | --- | --- |
@@ -22,6 +22,7 @@ Measured conventions are marked **M** (checked on the device, see
 | Aggregates | `min` `max` (variadic) | keeps the winning argument's exactness |
 | Complex | `i` `conj` `real` `imag` `arg` `abs` | exact parts (`i^2` is `-1`, `abs(3+4i)` is `5`); only where Complex Format allows it **M** |
 | Lists | `dim` `sum` `product` `mean` `median` `stdev`, and `{…}` literals | elementwise `+ - * /` on equal lengths; `mean`/`median` of exact input stay exact |
+| Units | `_m _s _kg _A _K _mol _cd _g _Hz _N _J _W _C _V _Pa _min _h _ft _in _yd _mi _lb` | seven SI dimensions plus a scale; `+`/`-` convert into the left operand's unit and refuse unlike dimensions, `*`/`/` combine dimensions |
 
 Every entry carries its arity (`Fixed`, `Range`, `AtLeast`), so `max(1,2,3)` and
 `log(8,2)` report a real arity error rather than a wrong answer.
@@ -37,7 +38,7 @@ Grouped by the device's own menus, in the order P2 will take them:
 | Matrices | `det`, `inv`, `rref`, `eigenvals`, `transpose` | a matrix value type |
 | Distributions | `normPdf`, `normCdf`, `tcdf`, `chi2cdf`, `binompdf` | special functions (`erf`, incomplete gamma) and a matrix type for regression |
 | Regression | `LinReg`, `QuadReg`, `ExpReg` | a matrix type |
-| Units and constants | `_m`, `_s`, `_kg`, `c`, `g`, `h` | a unit type |
+| Constants | `c`, `g`, `h`, `G` | constants with units; the unit type is in |
 | Finance | `tvmPv`, `npv`, `irr` | the numeric library's shape |
 | Programming | `If`, `For`, `While`, local functions | the Program Editor (P7) |
 | CAS entry | `solve`, `factor`, `∫`, `Σ` as typed syntax | already reachable through `--cas`; typed syntax waits for P1's parser work |
