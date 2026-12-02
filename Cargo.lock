@@ -138,6 +138,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "study-calc-cas"
+version = "0.1.0"
+dependencies = [
+ "study-calc-value",
+]
+
+[[package]]
 name = "study-calc-eval"
 version = "0.1.0"
 dependencies = [
@@ -146,6 +153,16 @@ dependencies = [
  "num-rational",
  "num-traits",
  "study-calc-parse",
+ "study-calc-value",
+]
+
+[[package]]
+name = "study-calc-giac"
+version = "0.1.0"
+dependencies = [
+ "num-bigint",
+ "num-rational",
+ "study-calc-cas",
  "study-calc-value",
 ]
 

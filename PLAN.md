@@ -415,6 +415,14 @@ Still open, in the order they will bite:
   typed input like `1e999999999` / `9^9^9` hanging on big-int powers (now capped,
   with an `overflow` error). Display assumptions are still unverified against a
   device — an oracle pass is pending.
+- **2026-12-03 — the CAS boundary works.** `study-calc-cas` (commands, `Request`,
+  `Answer`, `CasError`, and `supports()` so a CAS-less build can say so) plus
+  `study-calc-giac` (one `giac.exe` call per command, banner lines stripped, reply
+  parsed into our values, 15 s cap). Verified against the real Xcas 1.9.0:
+  `simplify(1/3+1/6)` → exact `1/2`, `approx(pi,12)` → `3.14159265359` — the same
+  twelve digits the device prints. Symbolic replies (`(x-1)*(x+1)`, `list[-2,2]`,
+  `3*x^2`) are still `Unparsed`: the Giac-dialect parser is the next piece, and
+  until it lands nothing symbolic from Giac can reach the screen.
 - **2026-12-03 — the value can hold symbols.** `Number` gained `Symbolic(Box<Expr>)`
   and the AST moved down into `study-calc-value` so the leaf crate owns it.
   Auto and Exact now print `π` and `√2` (measured), `2^0.5` in Exact is `√2`,

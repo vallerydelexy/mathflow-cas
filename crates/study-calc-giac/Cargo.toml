@@ -1,0 +1,20 @@
+[package]
+name = "study-calc-giac"
+description = "Giac as study-calc's algebra backend: one giac.exe call per command, replies parsed into our own values."
+keywords = ["calculator", "cas", "giac", "xcas", "nspire"]
+categories = ["mathematics"]
+readme = "README.md"
+
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+num-bigint = { workspace = true }
+num-rational = { workspace = true }
+study-calc-cas = { workspace = true }
+study-calc-value = { workspace = true }
+
+[lints]
+workspace = true

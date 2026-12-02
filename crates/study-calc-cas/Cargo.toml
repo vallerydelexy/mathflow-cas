@@ -1,0 +1,17 @@
+[package]
+name = "study-calc-cas"
+description = "The symbolic boundary for study-calc: which commands the calculator can ask for, and what their answers are."
+keywords = ["calculator", "cas", "nspire", "symbolic"]
+categories = ["mathematics"]
+readme = "README.md"
+
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+study-calc-value = { workspace = true }
+
+[lints]
+workspace = true
