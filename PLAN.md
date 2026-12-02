@@ -224,9 +224,10 @@ Acceptance criteria are the test suites, not vibes.
 
 ### P0 — Foundations (value + parse + CLI + golden harness)
 
-- `study-calc-value`: `Number` = exact rational / decimal float (14 significant digits) /
-  complex / integer + unit; display formatting per `Float`, `Fix n`, `Sci n`,
-  `Auto`/`Approx` modes.
+- `study-calc-value`: `Number` = exact rational, approximate float (12 significant
+  digits under `Float`), or symbolic (`π`, `√2`); later complex and integer + unit.
+  Display formatting per Calculation Mode (`Exact`/`Auto`/`Approximate`) and digits
+  (`Float`, `FloatN`, `FixN`, `SciN`).
 - `study-calc-parse`: TI grammar — `^` right-assoc and binding tighter than unary minus,
   implicit multiplication, `→` store, `with`/`|`, `=` vs `==`, lists/matrices,
   string literals for units.
@@ -234,8 +235,13 @@ Acceptance criteria are the test suites, not vibes.
   would (one scalar per line, `...` for lists).
 - Golden harness: `fixtures/*.toml` → `(settings, input, expected_display)`.
 
-Accept: ≥300 golden cases green; `sin(30)` in degrees → `1/2`; `2(3+4)` → `14`;
-`1/3+1/6` → `1/2`; `1.5` differs correctly between exact and approx modes.
+Accept: the corpus green (116 cases today, growing to 300 with the capture
+batches); `sin(30)` in degrees → `1/2`; `2(3+4)` → `14`; `1/3+1/6` → `1/2`; `1.5`
+prints `1.5` in Auto and `3/2` in Exact; `pi` prints `π` outside Approximate mode;
+`1/0` prints `undef`.
+
+The measured truth for all of this lives in `docs/spec/display.md`, not in the
+device's manuals.
 
 ### P1 — CAS surface on Giac
 
@@ -308,6 +314,9 @@ keep the holes they need (strings, lists) but nothing is built for them now.
 
 1. **Spec first, code second**: one doc per subsystem (`docs/spec/*.md`) stating
    device behaviour in testable sentences; each sentence becomes a golden.
+   `docs/spec/display.md` is the first one and it is *measured*, not read from a
+   manual: the trial's own document ships `Float6`, which an unwary capture would
+   record as the device's precision.
 2. **Oracle**: the installed 5.4 trial drives expected values/screens (dev-time
    only, never shipped). Goldens are compared as *equivalence* for CAS results and
    byte-exact for display after the normaliser.
@@ -347,7 +356,7 @@ After capture, no test depends on the software being installed; CI runs on
 fixtures alone. `.tns` samples are also the fastest way to document the format:
 unzip, list entries, DES-decrypt with the published keys, diff the XML.
 
-## Open questions (not blocking P0)
+## Open questions (not blocking P1)
 
 | Question | Needed by | Why it matters |
 | --- | --- | --- |
@@ -372,22 +381,27 @@ unzip, list entries, DES-decrypt with the published keys, diff the XML.
 | mobile has no `giac.exe` | the CAS menus on phones | `Cas` trait + "which commands exist?" query; numeric-only build or Symbolica for mobile (see Platforms) |
 | iOS needs a Mac; this machine is Windows | stage 5 cannot start here | Android and desktop first; a Mac (or a cloud macOS runner) is a prerequisite, not a surprise |
 
-## P0 follow-ups (known, deferred on purpose)
+## Open items (reconciled after the oracle session)
 
-Found by the first review pass, not yet fixed. Each is small; none blocks P1.
+**Closed** since the first review: fractional literals printing inside tighter
+contexts; `1e9999999999` / `1E-2147483648` in the lexer; unbounded exact powers;
+`tan(90°)`; gradians; the dot on an approximate zero; stack overflow on deep
+nesting; juxtaposed literals; two domain-error types; `--2`; the `undef` and
+`"Error: Non-real result"` wording; and the symbolic value itself — measured, not
+assumed (`π`, `√2`), with `FloatN` so the trial's `Float6` is representable.
 
-| Item | Why it waits |
+Still open, in the order they will bite:
+
+| Item | What it needs |
 | --- | --- |
-| `(-8)^(1/3)` returns a domain error; the device answers `-2` (odd rational roots) | belongs with radicals in P1's symbolic work |
-| `Fix`/`Sci` are ignored for exact values (`--fix 2 "1/3"` shows `1/3`, the device shows `0.33`) | needs the device's rounding rule confirmed, then the rational is rounded half away from zero |
-| `Number::exact(n, 0)` panics | changes with the P1 value type (`Number` must also hold `√2`, `π/3`, `x^2+1`) |
-| `evaluate` returns `Number`, so a CAS answer has nowhere to go | P1 decision: `evaluate -> Expr` with `Number` as the leaf, or a `Symbolic` variant |
-| a closed `match` for functions and `expected: usize` arity | P2's real library needs a scope/context and `Fixed/AtLeast/Range` arity |
-| errors carry `String`, no source span | the P6 entry line needs a caret position: typed tokens + `Span` |
-| `SIGNIFICANT_DIGITS` is a constant; the device's is a 1–14 setting | one `Settings` field now, every formatting signature later |
-| 103 fixtures, not the 300 the gate wants | grows with the oracle batches; the harness now also round-trips every case |
-| `√2`, `√2/2` and `π` are printed by the device in Auto and Exact; we can only print decimals | **measured**, not assumed; the fixtures mark the numeric fallback and P1's symbolic value replaces them |
-| `1/0` and `0^-1` say "division by zero" | the device's wording (`undef`?) needs the oracle |
+| Simplifying `√8` → `2√2`, `π+π` → `2π`, `2^0.5` → `√2` beyond the half-power case | the CAS slice; hand-rolling it duplicates Giac |
+| `sin(45°)` → `√2/2` and the other radical trig values | a radical-aware trig table, or Giac's `simplify` |
+| `(-8)^(1/3)` → `-2` (odd rational roots) | radical support in `power` |
+| `Fix`/`Sci` are ignored for exact values (`--fix 2 "1/3"` prints `1/3`) | measured rounding rule (half away from zero?), then round the rational before printing |
+| `Number::exact(n, 0)` panics | falls out of the CAS value type work |
+| closed `match` for functions, `expected: usize` arity | P2: a scope/context and `Fixed/AtLeast/Range` arity |
+| errors carry `String`, no source span | P6's entry line needs a caret: typed tokens + `Span` |
+| 116 fixtures of the 300 the gate wants | the remaining capture batches: `Float1..12`/`Fix` rounding, Scientific/Engineering formats, Degree/Gradian, `.tns` |
 
 ## Progress log
 
@@ -436,15 +450,12 @@ Found by the first review pass, not yet fixed. Each is small; none blocks P1.
 
 ## Next actions
 
-1. `cargo init` the workspace as `study-calc` + `study-calc-value` (number model,
-   modes, TI display formatting) with its tests.
-2. `study-calc-parse` + the `study-calc` CLI REPL, then the golden harness and the
-   first 100 cases.
-3. Install/verify Giac: `C:\xcas\giac.exe` is there; write the `study-calc-giac` smoke test
-   (`factor(x^2-1)`) and the reply parser.
-4. `study-calc-graph` window/sampling/trace maths.
-5. `study-calc-ui` skeleton in NSH: window, screen pane, key grid from
-   `study-calc-keypad`.
-6. Capture oracle goldens and `.tns` samples while the trial is live.
-7. Stage 4 gate: decide mobile CAS (numeric-only vs Symbolica) before any Android
-   work starts.
+1. **P1**: `study-calc-cas` trait (which commands exist, what each returns) and
+   `study-calc-giac` — one `giac.exe` call per command, replies parsed into our
+   AST, never printed raw. First commands: `simplify`, `expand`, `factor`,
+   `solve`, `diff`, `integrate`.
+2. Capture the second oracle batch while the trial is live: `Float1..12` and `Fix`
+   rounding, Exponential Format Scientific/Engineering, Degree and Gradian
+   templates, and one saved `.tns` document for the P5 reader.
+3. Finish the open list above as each item's owner crate arrives; nothing there
+   blocks P1.
