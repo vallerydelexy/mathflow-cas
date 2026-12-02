@@ -399,9 +399,9 @@ Still open, in the order they will bite:
 | `(-8)^(1/3)` → `-2` (odd rational roots) | radical support in `power` |
 | `Fix`/`Sci` are ignored for exact values (`--fix 2 "1/3"` prints `1/3`) | measured rounding rule (half away from zero?), then round the rational before printing |
 | `Number::exact(n, 0)` panics | falls out of the CAS value type work |
-| closed `match` for functions, `expected: usize` arity | P2: a scope/context and `Fixed/AtLeast/Range` arity |
 | errors carry `String`, no source span | P6's entry line needs a caret: typed tokens + `Span` |
-| 116 fixtures of the 300 the gate wants | the remaining capture batches: `Float1..12`/`Fix` rounding, Scientific/Engineering formats, Degree/Gradian, `.tns` |
+| 140 fixtures of the 300 the gate wants | the remaining capture batches: `Float1..12`/`Fix` rounding, Scientific/Engineering formats, Degree/Gradian, `.tns` |
+| complex, list and matrix values; statistics, distributions, units, finance | types first: a value that can hold each, then the functions in `docs/spec/functions.md` |
 
 ## Progress log
 
@@ -415,6 +415,16 @@ Still open, in the order they will bite:
   typed input like `1e999999999` / `9^9^9` hanging on big-int powers (now capped,
   with an `overflow` error). Display assumptions are still unverified against a
   device — an oracle pass is pending.
+- **2026-12-03 — P2's numeric library, with arity.** `study-calc-eval` grew a
+  function registry (`FUNCTIONS`, `Arity::{Fixed,Range,AtLeast}`, lookup by name)
+  and 25 functions: trig, inverse trig, hyperbolic, `sqrt`/`exp`/`ln`/`log(x[,b])`,
+  `floor`/`ceil`/`round`/`sign`, `mod`/`gcd`/`lcm`/`factorial`/`nCr`/`nPr`,
+  `min`/`max`. Exactness follows the device: `factorial(20)`, `gcd`, `nCr`, `floor`
+  of a fraction stay exact; transcendentals answer decimals; `ln(e)` stays `ln(e)`
+  until the CAS simplifies it, and a symbolic argument keeps any call symbolic.
+  `docs/spec/functions.md` is the coverage matrix the P2 gate asks for: 25
+  implemented, the rest grouped by the type that unblocks them (complex, list,
+  matrix, unit). Fixtures: 140 cases.
 - **2026-12-03 — graph mathematics, and CAS answers compared by meaning.**
   `study-calc-graph` lands with `Window` (validation, `standard`, scale),
   `Curve` (an expression plus the document settings, `None` where the device plots

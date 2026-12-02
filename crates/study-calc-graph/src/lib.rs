@@ -141,18 +141,12 @@ impl<'a> Curve<'a> {
 
     /// The value at `x`, or `None` where the device would plot nothing (a pole,
     /// a root of a negative, a symbolic answer).
+    ///
+    /// `shortcut: the variable is substituted by rebuilding the tree per sample,
+    /// which is fine for 600 samples and wrong for a 60 fps trace drag; a real
+    /// variable binding in the evaluator (P2's scope) replaces it.`
     #[must_use]
     pub fn at(&self, x: f64) -> Option<f64> {
-        let point = Expr::Literal(study_calc_value::Literal::Decimal(format!("{x}")));
-        let expression = Expr::Call("__substitute".into(), vec![self.expression.clone(), point]);
-        let _ = expression;
-        // Evaluate with x bound by substitution would need a scope; until the
-        // store lands, the caller's expression is a function of one variable and
-        // we substitute by rebuilding it.
-        self.substitute_and_evaluate(x)
-    }
-
-    fn substitute_and_evaluate(&self, x: f64) -> Option<f64> {
         let substituted = substitute(self.expression, "x", x);
         match evaluate(&substituted, &self.settings) {
             Ok(Number::Exact(rational)) => rational.to_f64(),

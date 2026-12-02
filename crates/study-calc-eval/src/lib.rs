@@ -48,6 +48,8 @@ pub enum EvalError {
     NonReal,
     /// A list has no value yet: the list type arrives with P2.
     ListNotSupported,
+    /// A function was given a value of the wrong kind (a non-integer factorial).
+    NotAWholeNumber(String),
 }
 
 impl fmt::Display for EvalError {
@@ -67,6 +69,9 @@ impl fmt::Display for EvalError {
             EvalError::Overflow => f.write_str("overflow"),
             EvalError::NonReal => f.write_str("\"Error: Non-real result\""),
             EvalError::ListNotSupported => f.write_str("lists are not supported yet"),
+            EvalError::NotAWholeNumber(name) => {
+                write!(f, "{name} needs whole numbers")
+            }
         }
     }
 }
@@ -184,34 +189,384 @@ fn constant(name: &str, settings: &Settings) -> Result<Number, EvalError> {
     }
 }
 
-fn call(name: &str, args: &[Number], settings: &Settings) -> Result<Number, EvalError> {
-    let one = |expected: usize| -> Result<(), EvalError> {
-        if args.len() == expected {
-            Ok(())
-        } else {
-            Err(EvalError::BadArity {
-                name: name.to_string(),
-                expected,
-                got: args.len(),
-            })
-        }
-    };
+/// How many arguments a function takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arity {
+    /// Exactly this many.
+    Fixed(usize),
+    /// Between these two, inclusive.
+    Range(usize, usize),
+    /// This many or more.
+    AtLeast(usize),
+}
 
-    match name {
-        "sin" | "cos" | "tan" => {
-            one(1)?;
-            trig(name, &args[0], settings)
+impl Arity {
+    fn accepts(self, count: usize) -> bool {
+        match self {
+            Arity::Fixed(expected) => count == expected,
+            Arity::Range(low, high) => (low..=high).contains(&count),
+            Arity::AtLeast(low) => count >= low,
         }
-        "sqrt" => {
-            one(1)?;
-            square_root(&args[0], settings)
-        }
-        "abs" => {
-            one(1)?;
-            Ok(args[0].abs())
-        }
-        other => Err(EvalError::UnknownFunction(other.to_string())),
     }
+
+    /// The number the error message names: the expected one, or the lowest.
+    fn expected(self) -> usize {
+        match self {
+            Arity::Fixed(expected) | Arity::Range(expected, _) | Arity::AtLeast(expected) => {
+                expected
+            }
+        }
+    }
+}
+
+/// One entry of the function library.
+pub struct Function {
+    /// The name the device uses.
+    pub name: &'static str,
+    /// How many arguments it takes.
+    pub arity: Arity,
+    /// What it computes under the document's settings.
+    pub eval: fn(&[Number], &Settings) -> Result<Number, EvalError>,
+}
+
+/// The library, in the device's menu families.
+pub const FUNCTIONS: &[Function] = &[
+    // Trigonometry.
+    Function {
+        name: "sin",
+        arity: Arity::Fixed(1),
+        eval: |a, s| trig("sin", &a[0], s),
+    },
+    Function {
+        name: "cos",
+        arity: Arity::Fixed(1),
+        eval: |a, s| trig("cos", &a[0], s),
+    },
+    Function {
+        name: "tan",
+        arity: Arity::Fixed(1),
+        eval: |a, s| trig("tan", &a[0], s),
+    },
+    Function {
+        name: "asin",
+        arity: Arity::Fixed(1),
+        eval: |a, s| inverse_trig("asin", &a[0], s),
+    },
+    Function {
+        name: "acos",
+        arity: Arity::Fixed(1),
+        eval: |a, s| inverse_trig("acos", &a[0], s),
+    },
+    Function {
+        name: "atan",
+        arity: Arity::Fixed(1),
+        eval: |a, s| inverse_trig("atan", &a[0], s),
+    },
+    Function {
+        name: "sinh",
+        arity: Arity::Fixed(1),
+        eval: |a, _| approximate(a[0].to_f64().sinh()),
+    },
+    Function {
+        name: "cosh",
+        arity: Arity::Fixed(1),
+        eval: |a, _| approximate(a[0].to_f64().cosh()),
+    },
+    Function {
+        name: "tanh",
+        arity: Arity::Fixed(1),
+        eval: |a, _| approximate(a[0].to_f64().tanh()),
+    },
+    // Powers, roots, logarithms.
+    Function {
+        name: "sqrt",
+        arity: Arity::Fixed(1),
+        eval: |a, s| square_root(&a[0], s),
+    },
+    Function {
+        name: "exp",
+        arity: Arity::Fixed(1),
+        eval: |a, _| approximate(a[0].to_f64().exp()),
+    },
+    Function {
+        name: "ln",
+        arity: Arity::Fixed(1),
+        eval: |a, _| logarithm(&a[0], std::f64::consts::E),
+    },
+    Function {
+        name: "log",
+        arity: Arity::Range(1, 2),
+        eval: |a, _| {
+            let base = if a.len() == 2 { a[1].to_f64() } else { 10.0 };
+            logarithm(&a[0], base)
+        },
+    },
+    // Rounding and signs.
+    Function {
+        name: "abs",
+        arity: Arity::Fixed(1),
+        eval: |a, _| Ok(a[0].abs()),
+    },
+    Function {
+        name: "floor",
+        arity: Arity::Fixed(1),
+        eval: |a, _| integer_like(&a[0], floor_rational),
+    },
+    Function {
+        name: "ceil",
+        arity: Arity::Fixed(1),
+        eval: |a, _| integer_like(&a[0], ceil_rational),
+    },
+    Function {
+        name: "round",
+        arity: Arity::Fixed(1),
+        eval: |a, _| integer_like(&a[0], round_rational),
+    },
+    Function {
+        name: "sign",
+        arity: Arity::Fixed(1),
+        eval: |a, _| {
+            if a[0].is_zero() {
+                Ok(Number::integer(0))
+            } else if a[0].to_f64() < 0.0 {
+                Ok(Number::integer(-1))
+            } else {
+                Ok(Number::integer(1))
+            }
+        },
+    },
+    // Number theory, exact where it can be.
+    Function {
+        name: "mod",
+        arity: Arity::Fixed(2),
+        eval: |a, _| modulus(&a[0], &a[1]),
+    },
+    Function {
+        name: "gcd",
+        arity: Arity::AtLeast(2),
+        eval: |a, _| greatest_common_divisor(a),
+    },
+    Function {
+        name: "lcm",
+        arity: Arity::AtLeast(2),
+        eval: |a, _| least_common_multiple(a),
+    },
+    Function {
+        name: "factorial",
+        arity: Arity::Fixed(1),
+        eval: |a, _| factorial(&a[0]),
+    },
+    Function {
+        name: "nCr",
+        arity: Arity::Fixed(2),
+        eval: |a, _| combinations(&a[0], &a[1]),
+    },
+    Function {
+        name: "nPr",
+        arity: Arity::Fixed(2),
+        eval: |a, _| permutations(&a[0], &a[1]),
+    },
+    // Lists of arguments.
+    Function {
+        name: "min",
+        arity: Arity::AtLeast(1),
+        eval: |a, _| extreme(a, false),
+    },
+    Function {
+        name: "max",
+        arity: Arity::AtLeast(1),
+        eval: |a, _| extreme(a, true),
+    },
+];
+
+/// The library entry called `name`.
+#[must_use]
+pub fn function(name: &str) -> Option<&'static Function> {
+    FUNCTIONS.iter().find(|entry| entry.name == name)
+}
+
+/// Every name the library offers.
+#[must_use]
+pub fn function_names() -> Vec<&'static str> {
+    FUNCTIONS.iter().map(|entry| entry.name).collect()
+}
+
+fn call(name: &str, args: &[Number], settings: &Settings) -> Result<Number, EvalError> {
+    let entry = function(name).ok_or_else(|| EvalError::UnknownFunction(name.to_string()))?;
+    // A symbol in the arguments has no float to work from: keep the call as a
+    // symbol. `ln(e)` is `1` only after the CAS simplifies it, not here.
+    if args.iter().any(|arg| arg.as_symbolic().is_some()) {
+        return Ok(Number::symbolic(Expr::Call(
+            name.to_string(),
+            args.iter().map(Number::to_expr).collect(),
+        )));
+    }
+    if !entry.arity.accepts(args.len()) {
+        return Err(EvalError::BadArity {
+            name: name.to_string(),
+            expected: entry.arity.expected(),
+            got: args.len(),
+        });
+    }
+    (entry.eval)(args, settings)
+}
+
+/// A float result, refusing the infinities and NaNs the device shows as `undef`
+/// or as an error.
+fn approximate(value: f64) -> Result<Number, EvalError> {
+    if !value.is_finite() {
+        return Err(EvalError::Math(MathError::Domain));
+    }
+    Ok(Number::approx(value))
+}
+
+/// A whole result: exact when the input was exact, approximate otherwise.
+fn integer_like(value: &Number, pick: fn(&BigRational) -> BigInt) -> Result<Number, EvalError> {
+    match value {
+        Number::Exact(rational) => Ok(Number::rational(BigRational::from_integer(pick(rational)))),
+        other => approximate(other.to_f64()),
+    }
+}
+
+fn floor_rational(rational: &BigRational) -> BigInt {
+    num_integer::Integer::div_floor(rational.numer(), rational.denom())
+}
+
+fn ceil_rational(rational: &BigRational) -> BigInt {
+    -num_integer::Integer::div_floor(&-rational.numer(), rational.denom())
+}
+
+/// Half away from zero, as the device rounds.
+fn round_rational(rational: &BigRational) -> BigInt {
+    let half = BigRational::new(BigInt::from(1), BigInt::from(2));
+    if rational.is_negative() {
+        -floor_rational(&(-rational.clone() + half))
+    } else {
+        floor_rational(&(rational.clone() + half))
+    }
+}
+
+fn inverse_trig(name: &str, value: &Number, settings: &Settings) -> Result<Number, EvalError> {
+    let argument = value.to_f64();
+    if !(-1.0..=1.0).contains(&argument) && name != "atan" {
+        return Err(EvalError::Math(MathError::Domain));
+    }
+    let radians = match name {
+        "asin" => argument.asin(),
+        "acos" => argument.acos(),
+        _ => argument.atan(),
+    };
+    let degrees = match settings.angle {
+        AngleUnit::Radian => radians,
+        AngleUnit::Degree => radians.to_degrees(),
+        AngleUnit::Gradian => radians.to_degrees() / 0.9,
+    };
+    approximate(degrees)
+}
+
+fn logarithm(value: &Number, base: f64) -> Result<Number, EvalError> {
+    let argument = value.to_f64();
+    if argument <= 0.0 || base <= 0.0 || base == 1.0 {
+        return Err(EvalError::Math(MathError::Domain));
+    }
+    approximate(argument.log(base))
+}
+
+/// `a mod b`, the non-negative remainder.
+fn modulus(a: &Number, b: &Number) -> Result<Number, EvalError> {
+    if b.is_zero() {
+        return Err(EvalError::Math(MathError::DivisionByZero));
+    }
+    if let (Number::Exact(a), Number::Exact(b)) = (a, b) {
+        let quotient = (a / b).floor();
+        return Ok(Number::rational(a - b * quotient));
+    }
+    let (a, b) = (a.to_f64(), b.to_f64());
+    approximate(a - b * (a / b).floor())
+}
+
+fn as_exact_integer(value: &Number, name: &str) -> Result<num_bigint::BigInt, EvalError> {
+    value
+        .as_integer()
+        .ok_or_else(|| EvalError::NotAWholeNumber(name.to_string()))
+}
+
+fn greatest_common_divisor(args: &[Number]) -> Result<Number, EvalError> {
+    let mut result = as_exact_integer(&args[0], "gcd")?;
+    for argument in &args[1..] {
+        let next = as_exact_integer(argument, "gcd")?;
+        result = num_integer::Integer::gcd(&result, &next);
+    }
+    Ok(Number::rational(BigRational::from_integer(result)))
+}
+
+fn least_common_multiple(args: &[Number]) -> Result<Number, EvalError> {
+    let mut result = as_exact_integer(&args[0], "lcm")?;
+    for argument in &args[1..] {
+        let next = as_exact_integer(argument, "lcm")?;
+        result = num_integer::Integer::lcm(&result, &next);
+    }
+    Ok(Number::rational(BigRational::from_integer(result)))
+}
+
+fn factorial(value: &Number) -> Result<Number, EvalError> {
+    let count = as_exact_integer(value, "factorial")?.to_u32();
+    let Some(count) = count else {
+        return Err(EvalError::Math(MathError::Domain));
+    };
+    if count > 1_000 {
+        return Err(EvalError::Overflow);
+    }
+    let mut product = num_bigint::BigInt::from(1);
+    for step in 2..=count {
+        product *= num_bigint::BigInt::from(step);
+    }
+    Ok(Number::rational(BigRational::from_integer(product)))
+}
+
+fn combinations(n: &Number, r: &Number) -> Result<Number, EvalError> {
+    let n = as_exact_integer(n, "nCr")?;
+    let r = as_exact_integer(r, "nCr")?;
+    if r < num_bigint::BigInt::from(0) || r > n {
+        return Ok(Number::integer(0));
+    }
+    let mut result = num_bigint::BigInt::from(1);
+    let mut step = num_bigint::BigInt::from(0);
+    while step < r {
+        result = result * (&n - &step) / (&step + 1);
+        step += 1;
+    }
+    Ok(Number::rational(BigRational::from_integer(result)))
+}
+
+fn permutations(n: &Number, r: &Number) -> Result<Number, EvalError> {
+    let n = as_exact_integer(n, "nPr")?;
+    let r = as_exact_integer(r, "nPr")?;
+    if r < num_bigint::BigInt::from(0) || r > n {
+        return Ok(Number::integer(0));
+    }
+    let mut result = num_bigint::BigInt::from(1);
+    let mut step = num_bigint::BigInt::from(0);
+    while step < r {
+        result *= &n - &step;
+        step += 1;
+    }
+    Ok(Number::rational(BigRational::from_integer(result)))
+}
+
+fn extreme(args: &[Number], highest: bool) -> Result<Number, EvalError> {
+    let mut best = args[0].clone();
+    for argument in &args[1..] {
+        let better = if highest {
+            argument.to_f64() > best.to_f64()
+        } else {
+            argument.to_f64() < best.to_f64()
+        };
+        if better {
+            best = argument.clone();
+        }
+    }
+    Ok(best)
 }
 
 fn square_root(value: &Number, settings: &Settings) -> Result<Number, EvalError> {
@@ -488,6 +843,69 @@ mod tests {
         let approximate = Settings::approximate();
         assert_eq!(shown("sqrt(2)", &approximate), "1.41421356237");
         assert_eq!(shown("pi", &approximate), "3.14159265359");
+    }
+
+    #[test]
+    fn the_library_answers_and_stays_exact_where_it_can() {
+        let exact = Settings::default();
+        assert_eq!(shown("factorial(5)", &exact), "120");
+        assert_eq!(shown("factorial(0)", &exact), "1");
+        assert_eq!(shown("gcd(12,18)", &exact), "6");
+        assert_eq!(shown("lcm(4,6)", &exact), "12");
+        assert_eq!(shown("mod(7,3)", &exact), "1");
+        assert_eq!(shown("mod(-7,3)", &exact), "2");
+        assert_eq!(shown("nCr(5,2)", &exact), "10");
+        assert_eq!(shown("nPr(5,2)", &exact), "20");
+        assert_eq!(shown("floor(7/2)", &exact), "3");
+        assert_eq!(shown("ceil(7/2)", &exact), "4");
+        assert_eq!(shown("round(5/2)", &exact), "3");
+        assert_eq!(shown("sign(-3)", &exact), "-1");
+        assert_eq!(shown("max(1,7,3)", &exact), "7");
+        assert_eq!(shown("min(1,7,3)", &exact), "1");
+    }
+
+    #[test]
+    fn transcendental_functions_answer_decimals() {
+        let exact = Settings::default();
+        assert_eq!(shown("log(100)", &exact), "2.");
+        assert_eq!(shown("log(8,2)", &exact), "3.");
+        assert_eq!(shown("exp(0)", &exact), "1.");
+        assert_eq!(shown("sinh(0)", &exact), "0.");
+        assert_eq!(shown("ln(2)", &exact), "0.69314718056");
+        // `e` is a symbol in Auto mode, so `ln(e)` waits for the CAS to simplify.
+        assert_eq!(shown("ln(e)", &exact), "ln(e)");
+        let approximate = Settings::approximate();
+        assert_eq!(shown("ln(e)", &approximate), "1.");
+    }
+
+    #[test]
+    fn inverse_trigonometry_follows_the_angle_unit() {
+        let radians = Settings::default();
+        assert_eq!(shown("asin(1)", &radians), "1.57079632679");
+        let degrees = Settings::degrees();
+        assert_eq!(shown("asin(1)", &degrees), "90.");
+        assert_eq!(shown("asin(0.5)", &degrees), "30.");
+    }
+
+    #[test]
+    fn impossible_arguments_are_refused() {
+        let settings = Settings::default();
+        assert_eq!(
+            evaluate_str("ln(0)", &settings),
+            Err(EvalError::Math(MathError::Domain))
+        );
+        assert_eq!(
+            evaluate_str("asin(2)", &settings),
+            Err(EvalError::Math(MathError::Domain))
+        );
+        assert_eq!(
+            evaluate_str("factorial(1.5)", &settings),
+            Err(EvalError::NotAWholeNumber("factorial".into()))
+        );
+        assert!(matches!(
+            evaluate_str("nope(1)", &settings),
+            Err(EvalError::UnknownFunction(_))
+        ));
     }
 
     #[test]

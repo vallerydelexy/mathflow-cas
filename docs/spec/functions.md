@@ -1,0 +1,50 @@
+# Function coverage
+
+The P2 gate is a matrix of what the device documents against what we implement.
+This is the honest state: it lists what exists, what is measured, and what is not
+there yet. Nothing here is silently missing — an unimplemented name answers
+`unknown function: <name>`.
+
+Measured conventions are marked **M** (checked on the device, see
+`display.md`); **A** means "assumed, needs an oracle pass".
+
+## Implemented (25)
+
+| Family | Names | Exactness |
+| --- | --- | --- |
+| Trigonometry | `sin` `cos` `tan` | exact rationals at the measured degree/gradian values, decimal otherwise |
+| Inverse trigonometry | `asin` `acos` `atan` | decimal, in the document's angle unit **A** (degrees for `asin(1)` → `90.` is unverified) |
+| Hyperbolic | `sinh` `cosh` `tanh` | decimal |
+| Powers and roots | `sqrt` | exact when it comes out even, `√n` symbolically otherwise **M** |
+| Logarithms | `ln` `log(x)` (base 10) `log(x,b)` `exp` | decimal; `ln(e)` stays symbolic until the CAS simplifies it |
+| Rounding | `floor` `ceil` `round` `sign` | exact on exact input; `round` is half away from zero **A** |
+| Number theory | `mod` `gcd` `lcm` `factorial` `nCr` `nPr` | exact integers; `mod` is the non-negative remainder **A** |
+| Aggregates | `min` `max` (variadic) | keeps the winning argument's exactness |
+
+Every entry carries its arity (`Fixed`, `Range`, `AtLeast`), so `max(1,2,3)` and
+`log(8,2)` report a real arity error rather than a wrong answer.
+
+## Not implemented yet
+
+Grouped by the device's own menus, in the order P2 will take them:
+
+| Group | Examples | Blocked on |
+| --- | --- | --- |
+| Complex | `abs`, `arg`, `conj`, `real`, `imag`, `i` | a complex value type |
+| Lists | `sum`, `product`, `mean`, `median`, `sortA`, `seq`, `augment` | a list value type (the AST has `{…}`, the value does not) |
+| Matrices | `det`, `inv`, `rref`, `eigenvals`, `transpose` | a matrix value type |
+| Statistics and distributions | `normPdf`, `tCdf`, `χ²Cdf`, `LinReg` and friends | list/matrix types |
+| Units and constants | `_m`, `_s`, `_kg`, `c`, `g`, `h` | a unit type |
+| Finance | `tvmPv`, `npv`, `irr` | the numeric library's shape |
+| Programming | `If`, `For`, `While`, local functions | the Program Editor (P7) |
+| CAS entry | `solve`, `factor`, `∫`, `Σ` as typed syntax | already reachable through `--cas`; typed syntax waits for P1's parser work |
+
+## How to grow this
+
+1. Add the entry to `FUNCTIONS` in `study-calc-eval` with its real arity.
+2. Add golden cases to `fixtures/functions.toml` — exact ones for exact outputs.
+3. If the device's convention is guessed, mark it **A** here and capture it in the
+   next oracle batch.
+
+The equivalence suite (`crates/study-calc-giac/tests/equivalence.rs`) covers the
+symbolic side; this file covers the numeric one.

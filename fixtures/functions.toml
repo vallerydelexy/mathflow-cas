@@ -1,0 +1,114 @@
+# Golden cases for the function library: exact where the device is exact,
+# decimal where the device is decimal. Measured conventions marked below.
+
+[[case]]
+input = "factorial(5)"
+expected = "120"
+
+[[case]]
+input = "factorial(0)"
+expected = "1"
+
+[[case]]
+input = "factorial(20)"
+expected = "2432902008176640000"
+
+[[case]]
+input = "gcd(12,18)"
+expected = "6"
+
+[[case]]
+input = "gcd(12,18,8)"
+expected = "2"
+
+[[case]]
+input = "lcm(4,6)"
+expected = "12"
+
+# Nspire's mod is the non-negative remainder.
+[[case]]
+input = "mod(7,3)"
+expected = "1"
+
+[[case]]
+input = "mod(-7,3)"
+expected = "2"
+
+[[case]]
+input = "nCr(5,2)"
+expected = "10"
+
+[[case]]
+input = "nPr(5,2)"
+expected = "20"
+
+[[case]]
+input = "floor(7/2)"
+expected = "3"
+
+[[case]]
+input = "ceil(7/2)"
+expected = "4"
+
+[[case]]
+input = "round(5/2)"
+expected = "3"
+
+# Half away from zero, as the device rounds.
+[[case]]
+input = "round(-5/2)"
+expected = "-3"
+
+[[case]]
+input = "sign(-3)"
+expected = "-1"
+
+[[case]]
+input = "max(1,7,3)"
+expected = "7"
+
+[[case]]
+input = "min(1,7,3)"
+expected = "1"
+
+[[case]]
+input = "log(100)"
+expected = "2."
+
+[[case]]
+input = "log(8,2)"
+expected = "3."
+
+[[case]]
+input = "ln(2)"
+expected = "0.69314718056"
+
+[[case]]
+input = "exp(0)"
+expected = "1."
+
+[[case]]
+input = "sinh(0)"
+expected = "0."
+
+[[case]]
+input = "asin(1)"
+angle = "deg"
+expected = "90."
+
+[[case]]
+input = "asin(1)"
+expected = "1.57079632679"
+
+[[case]]
+input = "atan(1)"
+angle = "deg"
+expected = "45."
+
+[[case]]
+input = "sqrt(50)"
+expected = "√50"
+
+[[case]]
+input = "sqrt(49)"
+expected = "7"
