@@ -105,3 +105,11 @@ error = "undef"
 [[case]]
 input = "(1+1+1+1+1+1+1+1+1+1"
 error = "syntax error"
+
+[[case]]
+input = "sum(3)"
+error = "needs a list"
+
+[[case]]
+input = "dim(7)"
+error = "needs a list"

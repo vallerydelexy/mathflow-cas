@@ -415,6 +415,15 @@ Still open, in the order they will bite:
   typed input like `1e999999999` / `9^9^9` hanging on big-int powers (now capped,
   with an `overflow` error). Display assumptions are still unverified against a
   device — an oracle pass is pending.
+- **2026-12-03 — complex and list values.** `Number` grew `Complex` (exact parts,
+  `i^2 = -1`, `abs(3+4i) = 5`) and `List` (elementwise `+ - * /`), and the function
+  library reached 39 entries with `i`, `conj`, `real`, `imag`, `arg`, `dim`, `sum`,
+  `product`, `mean`, `median`, `stdev`. Real or Complex Format is now a setting and
+  gates the measured behaviour: `sqrt(-1)` is an error in **Real** (as measured) and
+  `i` in **Rectangular**. `solve` answers `{-2, 2}` as a list value rather than a
+  symbol, and the CLI defaults the variable to `x` like the device.
+  P2 is **not** complete: matrices, units, distributions and regression still need
+  their value types.
 - **2026-12-03 — P2's numeric library, with arity.** `study-calc-eval` grew a
   function registry (`FUNCTIONS`, `Arity::{Fixed,Range,AtLeast}`, lookup by name)
   and 25 functions: trig, inverse trig, hyperbolic, `sqrt`/`exp`/`ln`/`log(x[,b])`,

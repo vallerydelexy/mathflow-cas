@@ -85,7 +85,15 @@ fn main() -> ExitCode {
     }
 
     match cas {
-        Some(command) => run_cas(command, variable.as_deref(), &expressions, &settings),
+        // The device's default variable is x; --var names another.
+        Some(command) => {
+            let variable = if command.takes_variable() {
+                Some(variable.unwrap_or_else(|| "x".to_string()))
+            } else {
+                variable
+            };
+            run_cas(command, variable.as_deref(), &expressions, &settings)
+        }
         None if expressions.is_empty() => repl(&settings),
         None => run_all(&expressions, &settings),
     }

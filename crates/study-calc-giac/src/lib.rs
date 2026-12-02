@@ -229,12 +229,16 @@ mod tests {
     }
 
     #[test]
-    fn a_solve_list_becomes_the_devices_braces() {
+    fn a_solve_list_becomes_a_list_value() {
+        // Now that the value can hold a list, `solve` answers one directly.
         let answer = parse_reply("list[-2,2]").expect("reads");
-        let Answer::Symbolic(expression) = answer else {
-            panic!("symbolic");
+        let Answer::Value(number) = answer else {
+            panic!("a list value, got {answer:?}");
         };
-        assert_eq!(expression.to_string(), "{-2, 2}");
+        assert_eq!(
+            study_calc_value::format(&number, &Settings::default()),
+            "{-2, 2}"
+        );
     }
 
     #[test]

@@ -151,7 +151,8 @@ impl<'a> Curve<'a> {
         match evaluate(&substituted, &self.settings) {
             Ok(Number::Exact(rational)) => rational.to_f64(),
             Ok(Number::Approx(value)) => Some(value),
-            Ok(Number::Symbolic(_)) | Err(_) => None,
+            // A symbol, a complex value or a list has no single y to plot.
+            Ok(Number::Symbolic(_) | Number::Complex(_) | Number::List(_)) | Err(_) => None,
         }
     }
 }

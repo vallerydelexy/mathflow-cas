@@ -20,7 +20,7 @@ use num_bigint::BigInt;
 use num_rational::BigRational;
 use num_traits::{Signed, ToPrimitive};
 use study_calc_parse::{parse, BinOp, Expr};
-use study_calc_value::{AngleUnit, MathError, Number, NumberMode, Settings};
+use study_calc_value::{AngleUnit, ComplexFormat, MathError, Number, NumberMode, Settings};
 
 /// Why an expression has no value.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +50,8 @@ pub enum EvalError {
     ListNotSupported,
     /// A function was given a value of the wrong kind (a non-integer factorial).
     NotAWholeNumber(String),
+    /// A list function was given something that is not a list.
+    NotAList(String),
 }
 
 impl fmt::Display for EvalError {
@@ -72,6 +74,7 @@ impl fmt::Display for EvalError {
             EvalError::NotAWholeNumber(name) => {
                 write!(f, "{name} needs whole numbers")
             }
+            EvalError::NotAList(name) => write!(f, "{name} needs a list"),
         }
     }
 }
@@ -127,7 +130,11 @@ fn evaluate_exact(expression: &Expr, settings: &Settings) -> Result<Number, Eval
             call(name, &values, settings)
         }
         Expr::Name(name) => constant(name, settings),
-        Expr::List(_) => Err(EvalError::ListNotSupported),
+        Expr::List(items) => items
+            .iter()
+            .map(|item| evaluate_exact(item, settings))
+            .collect::<Result<Vec<_>, _>>()
+            .map(Number::List),
     }
 }
 
@@ -185,6 +192,14 @@ fn constant(name: &str, settings: &Settings) -> Result<Number, EvalError> {
             NumberMode::Approximate => Number::approx(std::f64::consts::E),
             NumberMode::Auto | NumberMode::Exact => Number::symbolic(Expr::Name("e".to_string())),
         }),
+        // Measured: with Real or Complex Format = Real, a non-real answer is an
+        // error; with Rectangular it is `i`.
+        "i" => match settings.complex {
+            ComplexFormat::Real => Err(EvalError::NonReal),
+            ComplexFormat::Rectangular | ComplexFormat::Polar => {
+                Ok(Number::Complex(Box::new(study_calc_value::Complex::i())))
+            }
+        },
         other => Err(EvalError::UnknownName(other.to_string())),
     }
 }
@@ -303,11 +318,6 @@ pub const FUNCTIONS: &[Function] = &[
     },
     // Rounding and signs.
     Function {
-        name: "abs",
-        arity: Arity::Fixed(1),
-        eval: |a, _| Ok(a[0].abs()),
-    },
-    Function {
         name: "floor",
         arity: Arity::Fixed(1),
         eval: |a, _| integer_like(&a[0], floor_rational),
@@ -376,6 +386,61 @@ pub const FUNCTIONS: &[Function] = &[
         name: "max",
         arity: Arity::AtLeast(1),
         eval: |a, _| extreme(a, true),
+    },
+    Function {
+        name: "conj",
+        arity: Arity::Fixed(1),
+        eval: |a, _| conjugate(&a[0]),
+    },
+    Function {
+        name: "real",
+        arity: Arity::Fixed(1),
+        eval: |a, _| real_part(&a[0]),
+    },
+    Function {
+        name: "imag",
+        arity: Arity::Fixed(1),
+        eval: |a, _| imaginary_part(&a[0]),
+    },
+    Function {
+        name: "arg",
+        arity: Arity::Fixed(1),
+        eval: |a, s| argument(&a[0], s),
+    },
+    Function {
+        name: "abs",
+        arity: Arity::Fixed(1),
+        eval: |a, _| magnitude(&a[0]),
+    },
+    Function {
+        name: "dim",
+        arity: Arity::Fixed(1),
+        eval: |a, _| dimension(&a[0]),
+    },
+    Function {
+        name: "sum",
+        arity: Arity::Fixed(1),
+        eval: |a, _| total(&a[0]),
+    },
+    Function {
+        name: "product",
+        arity: Arity::Fixed(1),
+        eval: |a, _| product_of(&a[0]),
+    },
+    Function {
+        name: "mean",
+        arity: Arity::Fixed(1),
+        eval: |a, _| mean(&a[0]),
+    },
+    Function {
+        name: "median",
+        arity: Arity::Fixed(1),
+        eval: |a, _| median(&a[0]),
+    },
+    Function {
+        name: "stdev",
+        arity: Arity::Fixed(1),
+        eval: |a, _| standard_deviation(&a[0]),
     },
 ];
 
@@ -554,6 +619,116 @@ fn permutations(n: &Number, r: &Number) -> Result<Number, EvalError> {
     Ok(Number::rational(BigRational::from_integer(result)))
 }
 
+fn as_list<'a>(value: &'a Number, name: &str) -> Result<&'a [Number], EvalError> {
+    match value {
+        Number::List(items) => Ok(items),
+        _ => Err(EvalError::NotAList(name.to_string())),
+    }
+}
+
+fn conjugate(value: &Number) -> Result<Number, EvalError> {
+    match value {
+        Number::Complex(complex) => Ok(Number::Complex(Box::new(complex.conjugate()))),
+        other => Ok(other.clone()),
+    }
+}
+
+fn real_part(value: &Number) -> Result<Number, EvalError> {
+    match value {
+        Number::Complex(complex) => Ok(complex.re.clone()),
+        other => Ok(other.clone()),
+    }
+}
+
+fn imaginary_part(value: &Number) -> Result<Number, EvalError> {
+    match value {
+        Number::Complex(complex) => Ok(complex.im.clone()),
+        _ => Ok(Number::integer(0)),
+    }
+}
+
+fn argument(value: &Number, settings: &Settings) -> Result<Number, EvalError> {
+    let radians = match value {
+        Number::Complex(complex) => complex.argument(),
+        other => other.to_f64().atan2(0.0),
+    };
+    let angle = match settings.angle {
+        AngleUnit::Radian => radians,
+        AngleUnit::Degree => radians.to_degrees(),
+        AngleUnit::Gradian => radians.to_degrees() / 0.9,
+    };
+    approximate(angle)
+}
+
+fn magnitude(value: &Number) -> Result<Number, EvalError> {
+    match value {
+        Number::Complex(complex) => complex.modulus().map_err(EvalError::Math),
+        other => Ok(other.abs()),
+    }
+}
+
+fn dimension(value: &Number) -> Result<Number, EvalError> {
+    Ok(Number::integer(as_list(value, "dim")?.len() as i64))
+}
+
+fn total(value: &Number) -> Result<Number, EvalError> {
+    let mut sum = Number::integer(0);
+    for item in as_list(value, "sum")? {
+        sum = sum.add(item);
+    }
+    Ok(sum)
+}
+
+fn product_of(value: &Number) -> Result<Number, EvalError> {
+    let mut product = Number::integer(1);
+    for item in as_list(value, "product")? {
+        product = product.mul(item);
+    }
+    Ok(product)
+}
+
+fn mean(value: &Number) -> Result<Number, EvalError> {
+    let items = as_list(value, "mean")?;
+    if items.is_empty() {
+        return Err(EvalError::Math(MathError::Domain));
+    }
+    total(value)?
+        .div(&Number::integer(items.len() as i64))
+        .map_err(EvalError::Math)
+}
+
+fn median(value: &Number) -> Result<Number, EvalError> {
+    let mut items: Vec<&Number> = as_list(value, "median")?.iter().collect();
+    if items.is_empty() {
+        return Err(EvalError::Math(MathError::Domain));
+    }
+    items.sort_by(|a, b| a.to_f64().total_cmp(&b.to_f64()));
+    let middle = items.len() / 2;
+    if items.len() % 2 == 1 {
+        return Ok(items[middle].clone());
+    }
+    Ok(items[middle - 1]
+        .add(items[middle])
+        .div(&Number::integer(2))?)
+}
+
+/// The sample standard deviation, as the device's `stdev` reports it.
+fn standard_deviation(value: &Number) -> Result<Number, EvalError> {
+    let items = as_list(value, "stdev")?;
+    if items.len() < 2 {
+        return Err(EvalError::Math(MathError::Domain));
+    }
+    let average = mean(value)?.to_f64();
+    let sum: f64 = items
+        .iter()
+        .map(|item| {
+            let difference = item.to_f64() - average;
+            difference * difference
+        })
+        .sum();
+    approximate((sum / (items.len() - 1) as f64).sqrt())
+}
+
 fn extreme(args: &[Number], highest: bool) -> Result<Number, EvalError> {
     let mut best = args[0].clone();
     for argument in &args[1..] {
@@ -573,14 +748,16 @@ fn square_root(value: &Number, settings: &Settings) -> Result<Number, EvalError>
     match value {
         Number::Approx(number) => {
             if *number < 0.0 {
-                return Err(EvalError::NonReal);
+                return negative_root(value, settings);
             }
             Ok(Number::approx(number.sqrt()))
         }
         Number::Symbolic(_) => Ok(Number::symbolic(Expr::square_root(value.to_expr()))),
+        Number::Complex(_) => Ok(Number::symbolic(Expr::square_root(value.to_expr()))),
+        Number::List(_) => Err(EvalError::ListNotSupported),
         Number::Exact(rational) => {
             if rational.is_negative() {
-                return Err(EvalError::NonReal);
+                return negative_root(value, settings);
             }
             let numerator = rational.numer().sqrt();
             let denominator = rational.denom().sqrt();
@@ -599,6 +776,21 @@ fn square_root(value: &Number, settings: &Settings) -> Result<Number, EvalError>
                     Number::symbolic(Expr::square_root(value.to_expr()))
                 }
             })
+        }
+    }
+}
+
+/// `√-x`: an error in Real format (measured), `i·√x` in Rectangular.
+fn negative_root(value: &Number, settings: &Settings) -> Result<Number, EvalError> {
+    let magnitude = value.neg();
+    match settings.complex {
+        ComplexFormat::Real => Err(EvalError::NonReal),
+        ComplexFormat::Rectangular | ComplexFormat::Polar => {
+            let root = square_root(&magnitude, settings)?;
+            Ok(Number::Complex(Box::new(study_calc_value::Complex::new(
+                Number::integer(0),
+                root,
+            ))))
         }
     }
 }
@@ -885,6 +1077,43 @@ mod tests {
         let degrees = Settings::degrees();
         assert_eq!(shown("asin(1)", &degrees), "90.");
         assert_eq!(shown("asin(0.5)", &degrees), "30.");
+    }
+
+    #[test]
+    fn complex_answers_need_the_complex_format() {
+        // Measured: Real format refuses a non-real answer.
+        let real = Settings::default();
+        assert_eq!(evaluate_str("sqrt(-1)", &real), Err(EvalError::NonReal));
+
+        let rectangular = Settings {
+            complex: ComplexFormat::Rectangular,
+            ..Settings::default()
+        };
+        assert_eq!(shown("sqrt(-1)", &rectangular), "i");
+        assert_eq!(shown("i^2", &rectangular), "-1");
+        assert_eq!(shown("(3+4i)+(1-4i)", &rectangular), "4");
+        assert_eq!(shown("conj(3+4i)", &rectangular), "3 - 4i");
+        assert_eq!(shown("real(3+4i)", &rectangular), "3");
+        assert_eq!(shown("imag(3+4i)", &rectangular), "4");
+        assert_eq!(shown("abs(3+4i)", &rectangular), "5");
+    }
+
+    #[test]
+    fn lists_aggregate_exactly_where_they_can() {
+        let settings = Settings::default();
+        assert_eq!(shown("{1,2,3}", &settings), "{1, 2, 3}");
+        assert_eq!(shown("sum({1,2,3})", &settings), "6");
+        assert_eq!(shown("product({2,3,4})", &settings), "24");
+        assert_eq!(shown("dim({1,2,3})", &settings), "3");
+        assert_eq!(shown("mean({1,2,3,4})", &settings), "5/2");
+        assert_eq!(shown("median({1,2,9})", &settings), "2");
+        assert_eq!(shown("median({1,2,3,4})", &settings), "5/2");
+        assert_eq!(shown("{1,2}+{3,4}", &settings), "{4, 6}");
+        assert_eq!(shown("stdev({1,2,3,4})", &settings), "1.29099444874");
+        assert!(matches!(
+            evaluate_str("sum(3)", &settings),
+            Err(EvalError::NotAList(_))
+        ));
     }
 
     #[test]

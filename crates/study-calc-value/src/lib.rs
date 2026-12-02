@@ -16,8 +16,10 @@
 
 use std::fmt;
 
+pub mod complex;
 pub mod expr;
 
+pub use complex::Complex;
 pub use expr::{BinOp, Expr, Literal};
 
 use num_bigint::BigInt;
@@ -39,6 +41,10 @@ pub enum Number {
     Approx(f64),
     /// An exact answer the device keeps symbolic: `π`, `√2`, `√2/2`.
     Symbolic(Box<Expr>),
+    /// `re + im·i`.
+    Complex(Box<Complex>),
+    /// A list: `{1, 2, 3}`.
+    List(Vec<Number>),
 }
 
 /// Why an operation has no value.
@@ -92,7 +98,12 @@ impl Number {
     /// Whether this value carries no rounding.
     #[must_use]
     pub fn is_exact(&self) -> bool {
-        matches!(self, Number::Exact(_) | Number::Symbolic(_))
+        match self {
+            Number::Exact(_) | Number::Symbolic(_) => true,
+            Number::Complex(complex) => complex.re.is_exact() && complex.im.is_exact(),
+            Number::List(items) => items.iter().all(Number::is_exact),
+            Number::Approx(_) => false,
+        }
     }
 
     /// An exact answer the device prints symbolically.
@@ -108,6 +119,16 @@ impl Number {
             Number::Exact(rational) => Expr::rational(rational),
             Number::Approx(number) => Expr::Literal(Literal::Decimal(format!("{number}"))),
             Number::Symbolic(expression) => (**expression).clone(),
+            Number::Complex(complex) => Expr::Bin(
+                BinOp::Add,
+                Box::new(complex.re.to_expr()),
+                Box::new(Expr::Bin(
+                    BinOp::Mul,
+                    Box::new(complex.im.to_expr()),
+                    Box::new(Expr::Name("i".into())),
+                )),
+            ),
+            Number::List(items) => Expr::List(items.iter().map(Number::to_expr).collect()),
         }
     }
 
@@ -119,6 +140,8 @@ impl Number {
             Number::Approx(value) => *value,
             // A symbol has no float until something approximates it.
             Number::Symbolic(_) => f64::NAN,
+            Number::Complex(complex) if complex.is_real() => complex.re.to_f64(),
+            Number::Complex(_) | Number::List(_) => f64::NAN,
         }
     }
 
@@ -129,6 +152,8 @@ impl Number {
             Number::Exact(rational) => rational.is_zero(),
             Number::Approx(value) => *value == 0.0,
             Number::Symbolic(_) => false,
+            Number::Complex(complex) => complex.re.is_zero() && complex.im.is_zero(),
+            Number::List(items) => items.is_empty(),
         }
     }
 
@@ -152,6 +177,25 @@ impl Number {
     pub fn add(&self, other: &Number) -> Number {
         if let (Number::Exact(a), Number::Exact(b)) = (self, other) {
             return Number::Exact(a + b);
+        }
+        match (self, other) {
+            (Number::Complex(a), Number::Complex(b)) => {
+                return Number::Complex(Box::new(a.add(b)));
+            }
+            (Number::Complex(a), b) => {
+                return Number::Complex(Box::new(
+                    a.add(&Complex::new(b.clone(), Number::integer(0))),
+                ));
+            }
+            (a, Number::Complex(b)) => {
+                return Number::Complex(Box::new(
+                    Complex::new(a.clone(), Number::integer(0)).add(b),
+                ));
+            }
+            (Number::List(a), Number::List(b)) if a.len() == b.len() => {
+                return Number::List(a.iter().zip(b).map(|(x, y)| x.add(y)).collect());
+            }
+            _ => {}
         }
         if matches!(self, Number::Symbolic(_)) || matches!(other, Number::Symbolic(_)) {
             if other.is_zero() {
@@ -177,6 +221,25 @@ impl Number {
         if let (Number::Exact(a), Number::Exact(b)) = (self, other) {
             return Number::Exact(a * b);
         }
+        match (self, other) {
+            (Number::Complex(a), Number::Complex(b)) => {
+                return Number::Complex(Box::new(a.mul(b)));
+            }
+            (Number::Complex(a), b) => {
+                return Number::Complex(Box::new(
+                    a.mul(&Complex::new(b.clone(), Number::integer(0))),
+                ));
+            }
+            (a, Number::Complex(b)) => {
+                return Number::Complex(Box::new(
+                    Complex::new(a.clone(), Number::integer(0)).mul(b),
+                ));
+            }
+            (Number::List(a), Number::List(b)) if a.len() == b.len() => {
+                return Number::List(a.iter().zip(b).map(|(x, y)| x.mul(y)).collect());
+            }
+            _ => {}
+        }
         if self.is_zero() || other.is_zero() {
             return Number::integer(0);
         }
@@ -196,6 +259,29 @@ impl Number {
     pub fn div(&self, other: &Number) -> Result<Number, MathError> {
         if other.is_zero() {
             return Err(MathError::DivisionByZero);
+        }
+        match (self, other) {
+            (Number::Complex(a), Number::Complex(b)) => {
+                return Ok(Number::Complex(Box::new(a.div(b)?)));
+            }
+            (Number::Complex(a), b) => {
+                return Ok(Number::Complex(Box::new(
+                    a.div(&Complex::new(b.clone(), Number::integer(0)))?,
+                )));
+            }
+            (a, Number::Complex(b)) => {
+                return Ok(Number::Complex(Box::new(
+                    Complex::new(a.clone(), Number::integer(0)).div(b)?,
+                )));
+            }
+            (Number::List(a), Number::List(b)) if a.len() == b.len() => {
+                let mut out = Vec::with_capacity(a.len());
+                for (x, y) in a.iter().zip(b) {
+                    out.push(x.div(y)?);
+                }
+                return Ok(Number::List(out));
+            }
+            _ => {}
         }
         if let (Number::Exact(a), Number::Exact(b)) = (self, other) {
             return Ok(Number::Exact(a / b));
@@ -219,6 +305,8 @@ impl Number {
             Number::Exact(rational) => Number::Exact(-rational.clone()),
             Number::Approx(value) => Number::Approx(-value),
             Number::Symbolic(expression) => Number::symbolic(Expr::Neg(expression.clone())),
+            Number::Complex(complex) => Number::Complex(Box::new(complex.neg())),
+            Number::List(items) => Number::List(items.iter().map(Number::neg).collect()),
         }
     }
 
@@ -231,6 +319,11 @@ impl Number {
             Number::Symbolic(expression) => {
                 Number::symbolic(Expr::Call("abs".into(), vec![(**expression).clone()]))
             }
+            Number::Complex(complex) => Number::symbolic(Expr::Call(
+                "abs".into(),
+                vec![Number::Complex(complex.clone()).to_expr()],
+            )),
+            Number::List(items) => Number::List(items.iter().map(Number::abs).collect()),
         }
     }
 
@@ -244,7 +337,9 @@ impl Number {
             // prints, so it stays approximate.
             return Ok(match self {
                 Number::Approx(_) => Number::approx(1.0),
-                Number::Exact(_) | Number::Symbolic(_) => Number::integer(1),
+                Number::Exact(_) | Number::Symbolic(_) | Number::Complex(_) | Number::List(_) => {
+                    Number::integer(1)
+                }
             });
         }
         match self {
@@ -257,6 +352,19 @@ impl Number {
                 self,
                 &Number::integer(i64::from(exponent)),
             )),
+            Number::Complex(complex) => {
+                // Repeated multiplication keeps exactness, as the device does.
+                let mut result = Number::integer(1);
+                for _ in 0..exponent.abs() {
+                    result = result.mul(&Number::Complex(complex.clone()));
+                }
+                if exponent < 0 {
+                    Number::integer(1).div(&result)
+                } else {
+                    Ok(result)
+                }
+            }
+            Number::List(_) => Err(MathError::Domain),
         }
     }
 
@@ -274,7 +382,11 @@ impl Number {
     pub fn as_rational(&self) -> Option<&BigRational> {
         match self {
             Number::Exact(rational) => Some(rational),
-            Number::Approx(_) | Number::Symbolic(_) => None,
+            Number::Complex(complex) => match complex.as_real() {
+                Some(Number::Exact(rational)) => Some(rational),
+                _ => None,
+            },
+            Number::Approx(_) | Number::Symbolic(_) | Number::List(_) => None,
         }
     }
 }
@@ -336,11 +448,25 @@ pub enum FloatMode {
     Sci(u8),
 }
 
+/// How the document prints complex answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ComplexFormat {
+    /// Real only: `sqrt(-1)` is `"Error: Non-real result"`, as measured.
+    #[default]
+    Real,
+    /// `3+4i`.
+    Rectangular,
+    /// `5·e^(0.927i)`.
+    Polar,
+}
+
 /// The document settings that decide how a value prints.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Settings {
     /// Angle unit for trigonometric arguments.
     pub angle: AngleUnit,
+    /// How complex answers print, and whether they are allowed at all.
+    pub complex: ComplexFormat,
     /// Whether exact input stays exact.
     pub mode: NumberMode,
     /// Digit format.
@@ -380,12 +506,59 @@ pub fn format(value: &Number, settings: &Settings) -> String {
         Number::Exact(rational) => format_exact(rational),
         Number::Approx(number) if !number.is_finite() => "undef".to_string(),
         Number::Symbolic(expression) => expression.to_string(),
+        Number::List(items) => {
+            let parts: Vec<String> = items.iter().map(|item| format(item, settings)).collect();
+            format!("{{{}}}", parts.join(", "))
+        }
+        Number::Complex(complex) => format_complex(complex, settings),
         Number::Approx(number) => match settings.float {
             FloatMode::Auto => format_auto(*number, SIGNIFICANT_DIGITS),
             FloatMode::Float(digits) => format_auto(*number, usize::from(digits)),
             FloatMode::Fix(digits) => format!("{number:.*}", usize::from(digits)),
             FloatMode::Sci(digits) => format_sci(*number, usize::from(digits), false),
         },
+    }
+}
+
+/// `3+4i`, `i`, `-i`, `2.5+0.5i`; in Real format a complex value is refused by
+/// whoever produced it, so this only runs where complex answers are allowed.
+fn format_complex(complex: &Complex, settings: &Settings) -> String {
+    let re = format(&complex.re, settings);
+    let im = format(&complex.im, settings);
+    if complex.im.is_zero() {
+        return re;
+    }
+    let imaginary = match im.as_str() {
+        "1" | "1." => "i".to_string(),
+        "-1" | "-1." => "-i".to_string(),
+        other => format!("{other}i"),
+    };
+    if complex.re.is_zero() {
+        return imaginary;
+    }
+    if imaginary.starts_with('-') {
+        return format!("{re} - {}", imaginary.trim_start_matches('-'));
+    }
+    format!("{re} + {imaginary}")
+}
+
+/// The square root of a value, exact or symbolic where it can be.
+pub(crate) fn sqrt_number(value: &Number) -> Result<Number, MathError> {
+    match value {
+        Number::Exact(rational) if rational.is_negative() => Ok(Number::symbolic(
+            Expr::square_root(Number::rational(-rational.clone()).to_expr()),
+        )),
+        Number::Exact(rational) => {
+            let numerator = rational.numer().sqrt();
+            let denominator = rational.denom().sqrt();
+            if &(&numerator * &numerator) == rational.numer()
+                && &(&denominator * &denominator) == rational.denom()
+            {
+                return Ok(Number::rational(BigRational::new(numerator, denominator)));
+            }
+            Ok(Number::symbolic(Expr::square_root(value.to_expr())))
+        }
+        other => Ok(Number::approx(other.to_f64().sqrt())),
     }
 }
 
@@ -519,6 +692,67 @@ mod tests {
             format(&Number::approx(std::f64::consts::PI), &sci),
             "3.142E0"
         );
+    }
+
+    #[test]
+    fn complex_answers_keep_their_parts() {
+        let settings = Settings {
+            complex: ComplexFormat::Rectangular,
+            ..Settings::default()
+        };
+        let i = Number::Complex(Box::new(Complex::i()));
+        // i^2 is -1 exactly.
+        assert_eq!(format(&i.pow_integer(2).unwrap(), &settings), "-1");
+        // (3+4i) + (1-4i) = 4
+        let sum = Number::Complex(Box::new(Complex::new(
+            Number::integer(3),
+            Number::integer(4),
+        )))
+        .add(&Number::Complex(Box::new(Complex::new(
+            Number::integer(1),
+            Number::integer(-4),
+        ))));
+        assert_eq!(format(&sum, &settings), "4");
+        // (1+i)(1-i) = 2
+        let product = Number::Complex(Box::new(Complex::new(
+            Number::integer(1),
+            Number::integer(1),
+        )))
+        .mul(&Number::Complex(Box::new(Complex::new(
+            Number::integer(1),
+            Number::integer(-1),
+        ))));
+        assert_eq!(format(&product, &settings), "2");
+        // Printing: 3+4i, i, -i, and a negative imaginary part.
+        assert_eq!(
+            format(
+                &Number::Complex(Box::new(Complex::new(
+                    Number::integer(3),
+                    Number::integer(4)
+                ))),
+                &settings
+            ),
+            "3 + 4i"
+        );
+        assert_eq!(
+            format(
+                &Number::Complex(Box::new(Complex::new(
+                    Number::integer(3),
+                    Number::integer(-4)
+                ))),
+                &settings
+            ),
+            "3 - 4i"
+        );
+        assert_eq!(format(&i, &settings), "i");
+        assert_eq!(format(&i.neg(), &settings), "-i");
+    }
+
+    #[test]
+    fn a_list_prints_as_the_device_writes_it() {
+        let settings = Settings::default();
+        let list = Number::List(vec![Number::integer(1), Number::exact(1, 2)]);
+        assert_eq!(format(&list, &settings), "{1, 1/2}");
     }
 
     #[test]

@@ -8,7 +8,7 @@ there yet. Nothing here is silently missing — an unimplemented name answers
 Measured conventions are marked **M** (checked on the device, see
 `display.md`); **A** means "assumed, needs an oracle pass".
 
-## Implemented (25)
+## Implemented (39)
 
 | Family | Names | Exactness |
 | --- | --- | --- |
@@ -20,6 +20,8 @@ Measured conventions are marked **M** (checked on the device, see
 | Rounding | `floor` `ceil` `round` `sign` | exact on exact input; `round` is half away from zero **A** |
 | Number theory | `mod` `gcd` `lcm` `factorial` `nCr` `nPr` | exact integers; `mod` is the non-negative remainder **A** |
 | Aggregates | `min` `max` (variadic) | keeps the winning argument's exactness |
+| Complex | `i` `conj` `real` `imag` `arg` `abs` | exact parts (`i^2` is `-1`, `abs(3+4i)` is `5`); only where Complex Format allows it **M** |
+| Lists | `dim` `sum` `product` `mean` `median` `stdev`, and `{…}` literals | elementwise `+ - * /` on equal lengths; `mean`/`median` of exact input stay exact |
 
 Every entry carries its arity (`Fixed`, `Range`, `AtLeast`), so `max(1,2,3)` and
 `log(8,2)` report a real arity error rather than a wrong answer.
@@ -30,10 +32,11 @@ Grouped by the device's own menus, in the order P2 will take them:
 
 | Group | Examples | Blocked on |
 | --- | --- | --- |
-| Complex | `abs`, `arg`, `conj`, `real`, `imag`, `i` | a complex value type |
-| Lists | `sum`, `product`, `mean`, `median`, `sortA`, `seq`, `augment` | a list value type (the AST has `{…}`, the value does not) |
+| Complex, remaining | `solve` over complex roots, polar format, complex `exp`/`ln` | polar printing; the arithmetics are in |
+| Lists, remaining | `sortA`, `seq`, `augment`, `Σ` over a list | `seq` needs a lambda form in the parser |
 | Matrices | `det`, `inv`, `rref`, `eigenvals`, `transpose` | a matrix value type |
-| Statistics and distributions | `normPdf`, `tCdf`, `χ²Cdf`, `LinReg` and friends | list/matrix types |
+| Distributions | `normPdf`, `normCdf`, `tcdf`, `chi2cdf`, `binompdf` | special functions (`erf`, incomplete gamma) and a matrix type for regression |
+| Regression | `LinReg`, `QuadReg`, `ExpReg` | a matrix type |
 | Units and constants | `_m`, `_s`, `_kg`, `c`, `g`, `h` | a unit type |
 | Finance | `tvmPv`, `npv`, `irr` | the numeric library's shape |
 | Programming | `If`, `For`, `While`, local functions | the Program Editor (P7) |
