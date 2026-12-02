@@ -19,7 +19,6 @@ use std::fmt;
 
 use num_bigint::BigInt;
 use num_rational::BigRational;
-use num_traits::Signed;
 use study_calc_value::Number;
 
 /// A binary operator.
@@ -49,11 +48,42 @@ impl BinOp {
     }
 }
 
+/// A number as it was typed. A decimal literal is *not* a fraction: the device
+/// keeps `1.5` as a decimal in Auto mode and only reads it exactly in Exact mode.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Literal {
+    /// Digits with no point: exact in every mode.
+    Integer(BigInt),
+    /// A decimal literal, kept as typed (`1.5`, `1.5e-2`).
+    Decimal(String),
+}
+
+impl Literal {
+    /// The value this literal has in Exact (`exact`) or Auto/Approximate mode.
+    #[must_use]
+    pub fn as_number(&self, exact: bool) -> Number {
+        match self {
+            Literal::Integer(digits) => Number::rational(BigRational::from_integer(digits.clone())),
+            Literal::Decimal(text) if exact => Number::rational(decimal_to_rational(text)),
+            Literal::Decimal(text) => Number::approx(text.parse::<f64>().unwrap_or(f64::NAN)),
+        }
+    }
+}
+
+impl fmt::Display for Literal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Literal::Integer(digits) => f.write_str(&digits.to_string()),
+            Literal::Decimal(text) => f.write_str(text),
+        }
+    }
+}
+
 /// An expression as typed.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Expr {
-    /// A number literal, exact when it can be.
-    Literal(Number),
+    /// A number literal.
+    Literal(Literal),
     /// A leading minus.
     Neg(Box<Expr>),
     /// `left op right`.
@@ -80,22 +110,11 @@ fn precedence(op: BinOp) -> u8 {
     }
 }
 
-/// The printing level of a literal, which its text decides, not its type.
-fn printed_level(number: &study_calc_value::Number) -> u8 {
-    match number {
-        study_calc_value::Number::Exact(rational) if rational.is_negative() => 3,
-        study_calc_value::Number::Exact(rational) if !rational.is_integer() => 2,
-        _ => 0,
-    }
-}
-
 fn write_expr(expression: &Expr, f: &mut fmt::Formatter<'_>, minimum: u8) -> fmt::Result {
     let level = match expression {
         Expr::Bin(op, ..) => precedence(*op),
         Expr::Neg(_) => 3,
-        // A fraction prints as `a/b`, which re-reads as a division: give it the
-        // level of one so `2 ^ 1/2` prints as `2 ^ (1/2)`.
-        Expr::Literal(number) => printed_level(number),
+        Expr::Literal(_) => 0,
         _ => 0,
     };
     let parenthesised = level != 0 && level < minimum;
@@ -113,12 +132,7 @@ fn write_expr(expression: &Expr, f: &mut fmt::Formatter<'_>, minimum: u8) -> fmt
             f.write_str("-")?;
             write_expr(inner, f, 3)?;
         }
-        Expr::Literal(number) => {
-            f.write_str(&study_calc_value::format(
-                number,
-                &study_calc_value::Settings::default(),
-            ))?;
-        }
+        Expr::Literal(literal) => f.write_str(&literal.to_string())?,
         Expr::Call(name, args) => {
             write!(f, "{name}(")?;
             for (index, arg) in args.iter().enumerate() {
@@ -292,7 +306,7 @@ const MAX_LITERAL_DIGITS: usize = 1_000;
 
 /// Reads a decimal literal into the exact value it names: `1.5` is `3/2`,
 /// `2E3` is `2000`, both exactly.
-fn literal(text: &str) -> Result<Number, ParseError> {
+fn literal(text: &str) -> Result<Literal, ParseError> {
     let (mantissa, exponent) = match text.find(['e', 'E']) {
         Some(position) => {
             let digits = &text[position + 1..];
@@ -317,10 +331,40 @@ fn literal(text: &str) -> Result<Number, ParseError> {
             "syntax error: '{text}' is not a number"
         )));
     }
+    if !digits_only(whole) || !digits_only(fraction) || (whole.is_empty() && fraction.is_empty()) {
+        return Err(ParseError::Message(format!(
+            "syntax error: '{text}' is not a number"
+        )));
+    }
+    if exponent == 0 && fraction.is_empty() {
+        let digits = whole
+            .parse::<BigInt>()
+            .map_err(|_| ParseError::Message(format!("syntax error: '{text}' is not a number")))?;
+        return Ok(Literal::Integer(digits));
+    }
+    Ok(Literal::Decimal(text.to_string()))
+}
+
+/// Empty is allowed (`.5` has no whole part); anything else must be digits.
+fn digits_only(text: &str) -> bool {
+    text.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// `1.5` is `3/2`, `1.5e-2` is `3/200`: the decimal read exactly.
+fn decimal_to_rational(text: &str) -> BigRational {
+    let (mantissa, exponent) = match text.find(['e', 'E']) {
+        Some(position) => (
+            &text[..position],
+            text[position + 1..].parse::<i32>().unwrap_or(0),
+        ),
+        None => (text, 0),
+    };
+    let (whole, fraction) = match mantissa.split_once('.') {
+        Some((whole, fraction)) => (whole, fraction),
+        None => (mantissa, ""),
+    };
     let digits: String = format!("{whole}{fraction}");
-    let numerator: BigInt = digits
-        .parse::<BigInt>()
-        .map_err(|_| ParseError::Message(format!("syntax error: '{text}' is not a number")))?;
+    let numerator = digits.parse::<BigInt>().unwrap_or_else(|_| BigInt::from(0));
     let scale = fraction.len() as i32 - exponent;
     let ten = BigRational::from_integer(BigInt::from(10));
     let mut value = BigRational::from_integer(numerator);
@@ -329,7 +373,7 @@ fn literal(text: &str) -> Result<Number, ParseError> {
     } else if scale < 0 {
         value *= ten.pow(-scale);
     }
-    Ok(Number::rational(value))
+    value
 }
 
 /// The deepest nesting a typed line may reach. The device refuses far less, and
@@ -519,13 +563,22 @@ mod tests {
     }
 
     #[test]
-    fn decimals_are_exact() {
+    fn decimal_literals_are_kept_as_typed() {
         let expression = parse("1.5").expect("parses");
-        assert_eq!(expression.to_string(), "3/2");
-        assert!(matches!(
-            expression,
-            Expr::Literal(study_calc_value::Number::Exact(_))
-        ));
+        assert_eq!(expression.to_string(), "1.5");
+        assert!(matches!(expression, Expr::Literal(Literal::Decimal(_))));
+        // And become exact or approximate according to the document's mode.
+        let Expr::Literal(literal) = &expression else {
+            panic!("literal");
+        };
+        assert_eq!(
+            study_calc_value::format(&literal.as_number(true), &Default::default()),
+            "3/2"
+        );
+        assert_eq!(
+            study_calc_value::format(&literal.as_number(false), &Default::default()),
+            "1.5"
+        );
     }
 
     #[test]
@@ -554,8 +607,16 @@ mod tests {
 
     #[test]
     fn scientific_notation_is_a_literal() {
-        assert_eq!(render("2E3"), "2000");
-        assert_eq!(render("1.5e-2"), "3/200");
+        assert_eq!(render("2E3"), "2E3");
+        assert_eq!(render("1.5e-2"), "1.5e-2");
+        let expression = parse("1.5e-2").expect("parses");
+        let Expr::Literal(literal) = &expression else {
+            panic!("literal");
+        };
+        assert_eq!(
+            study_calc_value::format(&literal.as_number(true), &Default::default()),
+            "3/200"
+        );
     }
 
     #[test]

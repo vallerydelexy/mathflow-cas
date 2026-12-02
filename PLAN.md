@@ -386,7 +386,7 @@ Found by the first review pass, not yet fixed. Each is small; none blocks P1.
 | errors carry `String`, no source span | the P6 entry line needs a caret position: typed tokens + `Span` |
 | `SIGNIFICANT_DIGITS` is a constant; the device's is a 1–14 setting | one `Settings` field now, every formatting signature later |
 | 103 fixtures, not the 300 the gate wants | grows with the oracle batches; the harness now also round-trips every case |
-| `√2` and `√2/2` recorded as decimals (`sqrt(2)`, `sin(45)`) | numeric fallback until P1's CAS makes them symbolic; flagged in `fixtures/p0.toml` |
+| `√2`, `√2/2` and `π` are printed by the device in Auto and Exact; we can only print decimals | **measured**, not assumed; the fixtures mark the numeric fallback and P1's symbolic value replaces them |
 | `1/0` and `0^-1` say "division by zero" | the device's wording (`undef`?) needs the oracle |
 
 ## Progress log
@@ -401,6 +401,20 @@ Found by the first review pass, not yet fixed. Each is small; none blocks P1.
   typed input like `1e999999999` / `9^9^9` hanging on big-int powers (now capped,
   with an `overflow` error). Display assumptions are still unverified against a
   device — an oracle pass is pending.
+- **2026-12-03 — oracle run against the real CX II CAS (first session).** Drove
+  the installed 5.4.0.259 trial by real keystrokes and read its screen; findings
+  are in `docs/spec/display.md`, screenshots in `fixtures/oracle/screens/`. Four
+  assumptions were wrong and the engine now follows the device:
+  `Float` shows **12** significant digits (not 14, and the trial's own document
+  ships `Float6`); the exponent form starts at `< 1e-3` and `>= 1e12` (not
+  `1e-5`/`1e14`), with a trailing dot in a whole mantissa (`1.E-4`);
+  a decimal literal is **exact only in Exact mode** (`1.5` → `1.5` in Auto,
+  `3/2` in Exact, and `1.5-3/2` → `0.` vs `0`); and undefined results are values,
+  not dialogs — `1/0` → `undef`, `sqrt(-1)` → `"Error: Non-real result"`. Also
+  confirmed: `6/2(1+2)` → `9.`, so implied multiplication has the same precedence
+  as `/`, left to right. Still unrepresentable, and now visibly so: Auto and Exact
+  print `π` and `√2`, which our `Number` cannot hold — that is the P1 value-type
+  decision, measured rather than guessed.
 - **2026-12-02 — first review pass triaged.** Fixed from it: `tan(90°)` returned
   `1.6e16` instead of `undef` (the tangent poles are now in the degree table);
   gradians normalised onto the same table (`sin(100 grad)` → `1`); an approximate

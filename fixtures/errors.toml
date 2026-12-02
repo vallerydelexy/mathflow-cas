@@ -3,19 +3,19 @@
 
 [[case]]
 input = "1/0"
-error = "division by zero"
+error = "undef"
 
 [[case]]
 input = "0^-1"
-error = "division by zero"
+error = "undef"
 
 [[case]]
 input = "1/(2-2)"
-error = "division by zero"
+error = "undef"
 
 [[case]]
 input = "sqrt(-1)"
-error = "domain error"
+error = "Non-real result"
 
 [[case]]
 input = "nope(3)"
@@ -58,17 +58,17 @@ error = "unexpected '#'"
 [[case]]
 input = "tan(90)"
 angle = "deg"
-error = "domain error"
+error = "undef"
 
 [[case]]
 input = "tan(270)"
 angle = "deg"
-error = "domain error"
+error = "undef"
 
 [[case]]
 input = "tan(-90)"
 angle = "deg"
-error = "domain error"
+error = "undef"
 
 # --- juxtaposed literals are not a product ---------------------------------
 
@@ -100,7 +100,7 @@ error = "overflow"
 
 [[case]]
 input = "0^-0.5"
-error = "overflow"
+error = "undef"
 
 [[case]]
 input = "(1+1+1+1+1+1+1+1+1+1"

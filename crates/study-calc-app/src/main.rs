@@ -21,10 +21,11 @@ usage: study-calc [options] [expression...]
 
 options:
   --deg, --rad, --grad   angle unit (default: rad)
-  --exact, --approx      keep results exact (default) or force decimals
-  --fix N                N digits after the point
-  --sci N                N digits after the point, then an exponent
-  --auto                 back to FloatAuto
+  --exact, --auto, --approx
+                         Calculation Mode (default: auto, as the device)
+  --float                Display Digits = Float (12 significant digits)
+  --fix N                Display Digits = Fix N
+  --sci N                Display Digits = Sci N
   -h, --help             this text
 ";
 
@@ -38,8 +39,9 @@ fn main() -> ExitCode {
             "--deg" => settings.angle = AngleUnit::Degree,
             "--rad" => settings.angle = AngleUnit::Radian,
             "--grad" => settings.angle = AngleUnit::Gradian,
-            "--exact" => settings.mode = NumberMode::Auto,
-            "--auto" => settings.float = FloatMode::Auto,
+            "--exact" => settings.mode = NumberMode::Exact,
+            "--auto" => settings.mode = NumberMode::Auto,
+            "--float" => settings.float = FloatMode::Auto,
             "--approx" => settings.mode = NumberMode::Approximate,
             "--fix" | "--sci" => {
                 let Some(digits) = args.next().and_then(|value| value.parse::<u8>().ok()) else {
@@ -114,7 +116,9 @@ fn show(input: &str, settings: &Settings) -> bool {
             true
         }
         Err(error) => {
-            let _ = writeln!(io::stderr().lock(), "Error: {error}");
+            // The device puts its wording on the screen: `undef`, or the quoted
+            // non-real message. Syntax and name errors are ours to phrase.
+            let _ = writeln!(io::stderr().lock(), "{error}");
             false
         }
     }

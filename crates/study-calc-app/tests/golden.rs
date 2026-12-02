@@ -43,7 +43,8 @@ impl Case {
         if let Some(mode) = &self.mode {
             settings.mode = match mode.as_str() {
                 "approx" | "approximate" => NumberMode::Approximate,
-                "exact" | "auto" => NumberMode::Auto,
+                "exact" => NumberMode::Exact,
+                "auto" => NumberMode::Auto,
                 other => panic!("fixture: unknown mode '{other}' in '{}'", self.input),
             };
         }

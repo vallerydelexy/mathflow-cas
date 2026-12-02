@@ -20,8 +20,11 @@ use num_bigint::BigInt;
 use num_rational::BigRational;
 use num_traits::{Signed, ToPrimitive, Zero};
 
-/// Significant digits an approximate result is printed with (`FloatAuto`).
-pub const SIGNIFICANT_DIGITS: usize = 14;
+/// Significant digits `Float` prints with, measured on the device: twelve.
+pub const SIGNIFICANT_DIGITS: usize = 12;
+
+/// Below this magnitude the device switches to an exponent (`1.E-4`).
+const SMALLEST_DECIMAL: f64 = 1e-3;
 
 /// A calculator value.
 #[derive(Clone, Debug, PartialEq)]
@@ -223,14 +226,25 @@ pub enum AngleUnit {
     Gradian,
 }
 
-/// Whether a result is kept exact.
+/// The document's Calculation Mode, which decides what a decimal literal means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum NumberMode {
-    /// Exact while the input is exact, like the device's `Auto`.
+    /// The device's default: a decimal literal is approximate, everything else
+    /// stays exact while it can.
     #[default]
     Auto,
-    /// Everything through a float, like the device's `Approximate`.
+    /// A decimal literal is read exactly (`1.5` is `3/2`).
+    Exact,
+    /// Everything through a float, including integer arithmetic (`2*3` is `6.`).
     Approximate,
+}
+
+impl NumberMode {
+    /// Whether a decimal literal is read as an exact value.
+    #[must_use]
+    pub fn reads_decimals_exactly(self) -> bool {
+        matches!(self, NumberMode::Exact)
+    }
 }
 
 /// How many digits a result shows (`FloatAuto`, `Fix n`, `Sci n`).
@@ -239,6 +253,8 @@ pub enum FloatMode {
     /// Up to [`SIGNIFICANT_DIGITS`], trimming trailing zeros.
     #[default]
     Auto,
+    /// `FloatN`: `N` significant digits, as the trial document ships (`Float6`).
+    Float(u8),
     /// Exactly `n` digits after the point.
     Fix(u8),
     /// `n` digits after the point, then an exponent.
@@ -289,7 +305,8 @@ pub fn format(value: &Number, settings: &Settings) -> String {
         Number::Exact(rational) => format_exact(rational),
         Number::Approx(number) if !number.is_finite() => "undef".to_string(),
         Number::Approx(number) => match settings.float {
-            FloatMode::Auto => format_auto(*number),
+            FloatMode::Auto => format_auto(*number, SIGNIFICANT_DIGITS),
+            FloatMode::Float(digits) => format_auto(*number, usize::from(digits)),
             FloatMode::Fix(digits) => format!("{number:.*}", usize::from(digits)),
             FloatMode::Sci(digits) => format_sci(*number, usize::from(digits), false),
         },
@@ -303,22 +320,20 @@ fn format_exact(rational: &BigRational) -> String {
     format!("{}/{}", rational.numer(), rational.denom())
 }
 
-fn format_auto(number: f64) -> String {
+fn format_auto(number: f64, digits: usize) -> String {
     if number == 0.0 {
         return "0.".to_string();
     }
     let magnitude = number.abs();
     // Compare magnitudes, not `log10`, which rounds `1e14 - 4 ulp` down to an
     // exponent of 13 and prints fifteen digits.
-    if magnitude >= 10f64.powi(SIGNIFICANT_DIGITS as i32) || magnitude < 1e-5 {
-        return format_sci(number, SIGNIFICANT_DIGITS - 1, true);
+    // Measured thresholds: `150000000000.` stays decimal, `1.5E12` does not;
+    // `0.001` stays decimal, `1.E-4` does not.
+    if magnitude >= 10f64.powi(digits as i32) || magnitude < SMALLEST_DECIMAL {
+        return format_sci(number, digits.saturating_sub(1), true);
     }
     let exponent = magnitude.log10().floor() as i32;
-    // Outside the comfortable range the device switches to an exponent.
-    if exponent >= SIGNIFICANT_DIGITS as i32 || exponent <= -5 {
-        return format_sci(number, SIGNIFICANT_DIGITS - 1, true);
-    }
-    let decimals = (SIGNIFICANT_DIGITS as i32 - 1 - exponent).max(0) as usize;
+    let decimals = (digits as i32 - 1 - exponent).max(0) as usize;
     let mut text = format!("{number:.*}", decimals);
     if text.contains('.') {
         while text.ends_with('0') {
@@ -385,13 +400,14 @@ mod tests {
     #[test]
     fn auto_prints_fourteen_significant_digits() {
         let settings = Settings::default();
+        // Twelve significant digits, as the device's Float shows them.
         assert_eq!(
             format(&Number::approx(1.0 / 3.0), &settings),
-            "0.33333333333333"
+            "0.333333333333"
         );
         assert_eq!(
             format(&Number::approx(std::f64::consts::PI), &settings),
-            "3.1415926535898"
+            "3.14159265359"
         );
     }
 
@@ -400,6 +416,14 @@ mod tests {
         let settings = Settings::default();
         assert_eq!(format(&Number::approx(1.5e20), &settings), "1.5E20");
         assert_eq!(format(&Number::approx(2.5e-7), &settings), "2.5E-7");
+        // Measured: the threshold is 1e-3 and a whole mantissa keeps its dot.
+        assert_eq!(format(&Number::approx(0.001), &settings), "0.001");
+        assert_eq!(format(&Number::approx(0.0001), &settings), "1.E-4");
+        assert_eq!(
+            format(&Number::approx(150_000_000_000.0), &settings),
+            "150000000000."
+        );
+        assert_eq!(format(&Number::approx(1.5e12), &settings), "1.5E12");
     }
 
     #[test]

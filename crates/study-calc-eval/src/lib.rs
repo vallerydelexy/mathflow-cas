@@ -44,12 +44,14 @@ pub enum EvalError {
     Syntax(String),
     /// The result is past what the calculator can show.
     Overflow,
+    /// The device's `"Error: Non-real result"`, e.g. `sqrt(-1)` in Real format.
+    NonReal,
 }
 
 impl fmt::Display for EvalError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            EvalError::Math(error) => write!(f, "{error}"),
+            EvalError::Math(MathError::DivisionByZero | MathError::Domain) => f.write_str("undef"),
             EvalError::UnknownName(name) => write!(f, "unknown name: {name}"),
             EvalError::UnknownFunction(name) => write!(f, "unknown function: {name}"),
             EvalError::BadArity {
@@ -61,6 +63,7 @@ impl fmt::Display for EvalError {
             }
             EvalError::Syntax(message) => write!(f, "{message}"),
             EvalError::Overflow => f.write_str("overflow"),
+            EvalError::NonReal => f.write_str("\"Error: Non-real result\""),
         }
     }
 }
@@ -84,7 +87,7 @@ pub fn evaluate(expression: &Expr, settings: &Settings) -> Result<Number, EvalEr
     let value = evaluate_exact(expression, settings)?;
     let value = match settings.mode {
         NumberMode::Approximate => Number::approx(value.to_f64()),
-        NumberMode::Auto => value,
+        NumberMode::Auto | NumberMode::Exact => value,
     };
     // Only a float can be infinite; an exact integer of 3 000 digits is fine.
     if matches!(&value, Number::Approx(number) if !number.is_finite()) {
@@ -95,7 +98,7 @@ pub fn evaluate(expression: &Expr, settings: &Settings) -> Result<Number, EvalEr
 
 fn evaluate_exact(expression: &Expr, settings: &Settings) -> Result<Number, EvalError> {
     match expression {
-        Expr::Literal(number) => Ok(number.clone()),
+        Expr::Literal(literal) => Ok(literal.as_number(settings.mode.reads_decimals_exactly())),
         Expr::Neg(inner) => Ok(evaluate_exact(inner, settings)?.neg()),
         Expr::Bin(op, left, right) => {
             let left = evaluate_exact(left, settings)?;
@@ -138,6 +141,9 @@ fn power(base: &Number, exponent: &Number) -> Result<Number, EvalError> {
 
 fn float_power(base: &Number, exponent: f64) -> Result<Number, EvalError> {
     let base = base.to_f64();
+    if base == 0.0 && exponent < 0.0 {
+        return Err(EvalError::Math(MathError::DivisionByZero));
+    }
     if base < 0.0 {
         return Err(EvalError::Math(MathError::Domain));
     }
@@ -190,13 +196,13 @@ fn square_root(value: &Number) -> Result<Number, EvalError> {
     match value {
         Number::Approx(number) => {
             if *number < 0.0 {
-                return Err(EvalError::Math(MathError::Domain));
+                return Err(EvalError::NonReal);
             }
             Ok(Number::approx(number.sqrt()))
         }
         Number::Exact(rational) => {
             if rational.is_negative() {
-                return Err(EvalError::Math(MathError::Domain));
+                return Err(EvalError::NonReal);
             }
             let numerator = rational.numer().sqrt();
             let denominator = rational.denom().sqrt();
@@ -306,11 +312,28 @@ mod tests {
     }
 
     #[test]
-    fn decimals_are_exact_fractions() {
-        let settings = Settings::default();
-        assert_eq!(shown("1.5", &settings), "3/2");
-        assert_eq!(shown("0.1+0.2", &settings), "3/10");
-        assert_eq!(shown("1.5e-2", &settings), "3/200");
+    fn decimals_follow_the_calculation_mode() {
+        // Measured on the device: Auto keeps a decimal, Exact reads it exactly.
+        let auto = Settings::default();
+        assert_eq!(shown("1.5", &auto), "1.5");
+        assert_eq!(shown("0.1+0.2", &auto), "0.3");
+        assert_eq!(shown("1.5-3/2", &auto), "0.");
+
+        let exact = Settings {
+            mode: NumberMode::Exact,
+            ..Settings::default()
+        };
+        assert_eq!(shown("1.5", &exact), "3/2");
+        assert_eq!(shown("0.1+0.2", &exact), "3/10");
+        assert_eq!(shown("1.5-3/2", &exact), "0");
+    }
+
+    #[test]
+    fn approximate_mode_approximates_even_integers() {
+        let settings = Settings::approximate();
+        assert_eq!(shown("2*3", &settings), "6.");
+        assert_eq!(shown("1/3", &settings), "0.333333333333");
+        assert_eq!(shown("pi", &settings), "3.14159265359");
     }
 
     #[test]
@@ -327,7 +350,7 @@ mod tests {
     #[test]
     fn other_angles_fall_back_to_decimals() {
         let settings = Settings::degrees();
-        assert_eq!(shown("sin(45)", &settings), "0.70710678118655");
+        assert_eq!(shown("sin(45)", &settings), "0.707106781187");
     }
 
     #[test]
@@ -335,10 +358,10 @@ mod tests {
         let settings = Settings::default();
         assert_eq!(shown("sqrt(16)", &settings), "4");
         assert_eq!(shown("sqrt(9/4)", &settings), "3/2");
-        assert_eq!(shown("sqrt(2)", &settings), "1.4142135623731");
+        // Measured: the device prints the quoted text, not a number.
         assert_eq!(
-            evaluate_str("sqrt(-1)", &settings),
-            Err(EvalError::Math(MathError::Domain))
+            evaluate_str("sqrt(-1)", &settings).unwrap_err().to_string(),
+            "\"Error: Non-real result\""
         );
     }
 
@@ -380,7 +403,7 @@ mod tests {
     #[test]
     fn approximate_mode_forces_decimals() {
         let settings = Settings::approximate();
-        assert_eq!(shown("1/3", &settings), "0.33333333333333");
+        assert_eq!(shown("1/3", &settings), "0.333333333333");
         assert_eq!(shown("2+2", &settings), "4.");
     }
 
