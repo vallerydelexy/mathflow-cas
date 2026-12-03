@@ -1,5 +1,8 @@
 # study-calc
 
+> **Rename pending.** The repository is `mathflow-cas`; the crates and this README
+> still say `study-calc`. Steps and risks: `docs/rename-plan.md`.
+
 A calculator that behaves like a **TI-Nspire CX II CAS**: same number model, same
 entry grammar, same menus, same graph analysis — and it opens and saves real
 `.tns` documents. Desktop first, phones later, one Rust core underneath.

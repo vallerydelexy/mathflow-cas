@@ -31,7 +31,15 @@ oracle.
 | Oracle: TI-Nspire CX CAS Student Software **5.4.0.259** trial installed (30 days, no licence number), CX II CAS handheld type available | `C:\Program Files\TI Education\…`, activation wizard |
 | Optional fidelity oracle beyond that: TI-Nspire CX CAS Student Software 6.3 via winget (needs a licence number from hardware) | `winget search` |
 
-## Naming (decided)
+## Naming (decided — rename pending)
+
+> The GitHub repository is `mathflow-cas`; the product below is still `study-calc`.
+> The rename is planned, not started: see **`docs/rename-plan.md`** for the ordered
+> steps, the two open choices (crate prefix, binary name), the crates.io check
+> (every `mathflow-*` name is free) and the risks. Do it before the first
+> `cargo publish` and before P5/P6 add more files carrying the old names.
+
+
 
 Product **study-calc**; crates **`study-calc-<part>`**; binary `study-calc`; NSH app
 id `com.<yourdomain>.studycalc` (set it once the domain exists — NSH bakes it into
