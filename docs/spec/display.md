@@ -63,6 +63,26 @@ So `Float` = 12 significant digits; `FloatN` = N significant digits. The trial's
 own document ships `Float6`, which is why an unwary capture session records
 6-digit results as if they were the device's.
 
+## Display Digits does not reach exact values
+
+Measured with **Display Digits = Fix 2**, **Calculation Mode = Auto**:
+
+| Input | Result | What it shows |
+| --- | --- | --- |
+| `1/3` | `1/3` | an exact fraction keeps its form |
+| `1/8` | `1/8` | same |
+| `22/7` | `22/7` | same |
+| `pi` | `π` | a symbol keeps its form |
+| `2^0.5` | `1.41` | an approximate result obeys the digits setting |
+| `1.0/3` | `0.33` | a decimal literal is approximate, so it obeys |
+| `0.1+0.2` | `0.30` | `Fix` **pads** to the digit count, it does not trim |
+| `1/3*3` | `1` | exact stays exact: the display never rounds the stored value |
+
+So Display Digits is a presentation rule for **approximate** values only. The
+value keeps its kind, and an exact answer is not silently decimalised by a
+formatting setting. This is the opposite of what we assumed when the item was
+opened as a defect; the engine was already right.
+
 ## When the exponent form appears
 
 Neither threshold was what we assumed (`< 1e-5`, `>= 1e14`):

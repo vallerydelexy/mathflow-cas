@@ -397,7 +397,6 @@ Still open, in the order they will bite:
 | Simplifying `√8` → `2√2`, `π+π` → `2π`, `2^0.5` → `√2` beyond the half-power case | the CAS slice; hand-rolling it duplicates Giac |
 | `sin(45°)` → `√2/2` and the other radical trig values | a radical-aware trig table, or Giac's `simplify` |
 | `(-8)^(1/3)` → `-2` (odd rational roots) | radical support in `power` |
-| `Fix`/`Sci` are ignored for exact values (`--fix 2 "1/3"` prints `1/3`) | measured rounding rule (half away from zero?), then round the rational before printing |
 | `Number::exact(n, 0)` panics | falls out of the CAS value type work |
 | errors carry `String`, no source span | P6's entry line needs a caret: typed tokens + `Span` |
 | 140 fixtures of the 300 the gate wants | the remaining capture batches: `Float1..12`/`Fix` rounding, Scientific/Engineering formats, Degree/Gradian, `.tns` |
@@ -415,6 +414,13 @@ Still open, in the order they will bite:
   typed input like `1e999999999` / `9^9^9` hanging on big-int powers (now capped,
   with an `overflow` error). Display assumptions are still unverified against a
   device — an oracle pass is pending.
+- **2026-12-03 — measured: digits never reach exact values.** With Display
+  Digits = `Fix 2` on the device, `1/3`, `1/8`, `22/7` and `π` keep their exact
+  form while `2^0.5` → `1.41`, `1.0/3` → `0.33` and `0.1+0.2` → `0.30` obey it, and
+  `1/3*3` → `1` proves the display never rounds the stored value. `Fix` pads to the
+  digit count rather than trimming. The "Fix/Sci ignored for exact values" item was
+  therefore not a defect: the engine already matched the device, and the item is
+  closed with the measurement recorded in `docs/spec/display.md`.
 - **2026-12-03 — P2 closed.** The last five entries landed: the `∏` product
   sign, `lim(f, x, a)` (request gained a `point`), `seq(f, k, low, high)` whose
   comma-separated reply becomes a list, `eigenvals` (our `[1,2;3,4]` rewritten to
