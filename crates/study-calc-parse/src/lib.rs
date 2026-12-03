@@ -194,6 +194,27 @@ fn lex(input: &str) -> Result<Vec<Token>, ParseError> {
             }
             c if c.is_ascii_digit() || c == '.' => {
                 let start = index;
+                // `0b1010`, `0o17`, `0hFF`: a prefix names the base, as on the device.
+                if c == '0' && index + 1 < chars.len() {
+                    let radix = match chars[index + 1].to_ascii_lowercase() {
+                        'b' => Some(2_u32),
+                        'o' => Some(8),
+                        'h' | 'x' => Some(16),
+                        _ => None,
+                    };
+                    if let Some(radix) = radix {
+                        let digits_start = index + 2;
+                        let mut cursor = digits_start;
+                        while cursor < chars.len() && chars[cursor].is_digit(radix) {
+                            cursor += 1;
+                        }
+                        if cursor > digits_start {
+                            tokens.push(Token::Number(chars[start..cursor].iter().collect()));
+                            index = cursor;
+                            continue;
+                        }
+                    }
+                }
                 while index < chars.len() && (chars[index].is_ascii_digit() || chars[index] == '.')
                 {
                     index += 1;
@@ -244,6 +265,23 @@ fn digits_only(text: &str) -> bool {
 /// Reads a typed number into the literal the device keeps: whole digits are an
 /// exact integer, anything with a point or an exponent stays a decimal.
 fn literal(text: &str) -> Result<Literal, ParseError> {
+    // A prefixed literal is an integer in that base, and the document's Base
+    // setting decides how it prints, not how it is read.
+    if let Some(radix) = match text.get(..2).map(str::to_ascii_lowercase).as_deref() {
+        Some("0b") => Some(2),
+        Some("0o") => Some(8),
+        Some("0h") | Some("0x") => Some(16),
+        _ => None,
+    } {
+        let digits = &text[2..];
+        if digits.is_empty() || digits.len() > MAX_LITERAL_DIGITS {
+            return Err(ParseError::Message("overflow: number too large".into()));
+        }
+        let value = BigInt::parse_bytes(digits.as_bytes(), radix).ok_or_else(|| {
+            ParseError::Message(format!("syntax error: '{text}' is not a number"))
+        })?;
+        return Ok(Literal::Integer(value));
+    }
     let (mantissa, exponent) = match text.find(['e', 'E']) {
         Some(position) => {
             let digits = &text[position + 1..];

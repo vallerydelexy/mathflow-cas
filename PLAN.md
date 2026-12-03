@@ -403,6 +403,7 @@ Still open, in the order they will bite:
 | `Number::exact(n, 0)` panics | falls out of the CAS value type work |
 | errors carry `String`, no source span | P6's entry line needs a caret: typed tokens + `Span` |
 | 140 fixtures of the 300 the gate wants | the remaining capture batches: `Float1..12`/`Fix` rounding, Scientific/Engineering formats, Degree/Gradian, `.tns` |
+| **financial** (`npv`, `tvm`, `irr`), unit constants (`c`, `g`, `h`) and `convert()`, `invT`/`invChi2`, two-tailed `tcdf`, matrix row operations, `SinReg`/`LogReg`/`PowerReg` | the last named P2/P3 library entries; each is a function on machinery that exists |
 | the evaluator has no variable scope, so `Curve::at` clones the expression tree per sample (`shortcut:` in `study-calc-graph`) | a `Scope`/compiled form: `evaluate_in(expr, settings, &Scope)` binds `x` with a store, unblocking fast trace/pan and `seq` with a bound variable |
 | complex, list and matrix values; statistics, distributions, units, finance | types first: a value that can hold each, then the functions in `docs/spec/functions.md` |
 
@@ -418,6 +419,12 @@ Still open, in the order they will bite:
   typed input like `1e999999999` / `9^9^9` hanging on big-int powers (now capped,
   with an `overflow` error). Display assumptions are still unverified against a
   device — an oracle pass is pending.
+- **2026-12-03 — bases, gamma, variance, two more distributions.** Measured
+  `Base = Hex` on the device (`255` → `0hFF`, `10+6` → `0h10`, `0b1010` → `0hA`,
+  `1010` → `0h3F2`, `1/3` untouched) and implemented it: a `Base` setting with
+  `dec`/`bin`/`oct`/`hex`, prefixed literals `0b`/`0o`/`0h`/`0x` in the lexer, and
+  integer display with the device's prefix. Also added `gamma` (exact for whole
+  numbers), `variance`, `poissonPdf` and `geometricPdf`.
 - **2026-12-03 — measured: digits never reach exact values.** With Display
   Digits = `Fix 2` on the device, `1/3`, `1/8`, `22/7` and `π` keep their exact
   form while `2^0.5` → `1.41`, `1.0/3` → `0.33` and `0.1+0.2` → `0.30` obey it, and

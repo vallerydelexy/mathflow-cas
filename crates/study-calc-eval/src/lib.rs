@@ -526,6 +526,26 @@ pub const FUNCTIONS: &[Function] = &[
         eval: |a, _| factorial(&a[0]),
     },
     Function {
+        name: "gamma",
+        arity: Arity::Fixed(1),
+        eval: |a, _| gamma_of(&a[0]),
+    },
+    Function {
+        name: "variance",
+        arity: Arity::Fixed(1),
+        eval: |a, _| variance_of(&a[0]),
+    },
+    Function {
+        name: "poissonPdf",
+        arity: Arity::Fixed(2),
+        eval: |a, _| poisson_probability(a),
+    },
+    Function {
+        name: "geometricPdf",
+        arity: Arity::Fixed(2),
+        eval: |a, _| geometric_probability(a),
+    },
+    Function {
         name: "nCr",
         arity: Arity::Fixed(2),
         eval: |a, _| combinations(&a[0], &a[1]),
@@ -811,6 +831,60 @@ fn least_common_multiple(args: &[Number]) -> Result<Number, EvalError> {
         result = num_integer::Integer::lcm(&result, &next);
     }
     Ok(Number::rational(BigRational::from_integer(result)))
+}
+
+/// `Γ(x)`: exact `(x-1)!` for a whole number, Lanczos otherwise.
+fn gamma_of(value: &Number) -> Result<Number, EvalError> {
+    if let Some(whole) = value.as_integer() {
+        if whole > num_bigint::BigInt::from(0) {
+            if let Some(shifted) = whole.to_u32() {
+                if shifted <= 1_000 {
+                    let below = Number::integer(i64::from(shifted - 1));
+                    return factorial(&below);
+                }
+            }
+        }
+    }
+    approximate(study_calc_value::stats::gamma(value.to_f64()))
+}
+
+/// The sample variance, matching `stdev`'s convention.
+fn variance_of(value: &Number) -> Result<Number, EvalError> {
+    let items = as_list(value, "variance")?;
+    if items.len() < 2 {
+        return Err(EvalError::Math(MathError::Domain));
+    }
+    let average = mean(value)?.to_f64();
+    let sum: f64 = items
+        .iter()
+        .map(|item| (item.to_f64() - average).powi(2))
+        .sum();
+    approximate(sum / (items.len() - 1) as f64)
+}
+
+/// `poissonPdf(λ, k)`.
+fn poisson_probability(args: &[Number]) -> Result<Number, EvalError> {
+    let lambda = args[0].to_f64();
+    let successes = as_exact_integer(&args[1], "poissonPdf")?
+        .to_u64()
+        .ok_or(EvalError::Math(MathError::Domain))?;
+    if lambda < 0.0 {
+        return Err(EvalError::Math(MathError::Domain));
+    }
+    let factorial: f64 = (1..=successes.max(1)).map(|step| step as f64).product();
+    approximate((-lambda).exp() * lambda.powi(successes as i32) / factorial)
+}
+
+/// `geometricPdf(p, k)`: the chance the first success is the `k`th trial.
+fn geometric_probability(args: &[Number]) -> Result<Number, EvalError> {
+    let probability = args[0].to_f64();
+    let trial = as_exact_integer(&args[1], "geometricPdf")?
+        .to_u64()
+        .ok_or(EvalError::Math(MathError::Domain))?;
+    if !(0.0..=1.0).contains(&probability) || trial == 0 {
+        return Err(EvalError::Math(MathError::Domain));
+    }
+    approximate((1.0 - probability).powi((trial - 1) as i32) * probability)
 }
 
 fn factorial(value: &Number) -> Result<Number, EvalError> {

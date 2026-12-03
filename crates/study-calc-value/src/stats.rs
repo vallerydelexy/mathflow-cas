@@ -172,6 +172,16 @@ fn upper_gamma_fraction(a: f64, x: f64) -> f64 {
     (-x + a * x.ln() - log_gamma(a)).exp() * h
 }
 
+/// `Γ(x)`, exact for whole numbers (where it is `(x-1)!`) and by Lanczos
+/// otherwise.
+#[must_use]
+pub fn gamma(x: f64) -> f64 {
+    if x <= 0.0 && x.fract() == 0.0 {
+        return f64::INFINITY;
+    }
+    log_gamma(x).exp()
+}
+
 /// `ln Γ(x)`, Lanczos (g = 7, n = 9).
 #[must_use]
 pub fn log_gamma(x: f64) -> f64 {

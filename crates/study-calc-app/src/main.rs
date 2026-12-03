@@ -13,7 +13,7 @@ use std::process::ExitCode;
 use study_calc_cas::{Answer, Cas, Command, Request};
 use study_calc_eval::{evaluate_input, evaluate_str};
 use study_calc_giac::Giac;
-use study_calc_value::{format, AngleUnit, FloatMode, NumberMode, Settings};
+use study_calc_value::{format, AngleUnit, Base, FloatMode, NumberMode, Settings};
 
 const HELP: &str = "\
 study-calc - a TI-Nspire work-alike, from the terminal
@@ -28,6 +28,7 @@ options:
   --cas <command>        ask the algebra system: simplify, expand, factor,
                          solve, diff, integrate or approx
   --var <name>           the variable those commands work on (default: x)
+  --base dec|bin|oct|hex how integers print (default: dec)
   --float                Display Digits = Float (12 significant digits)
   --fix N                Display Digits = Fix N
   --sci N                Display Digits = Sci N
@@ -56,6 +57,22 @@ fn main() -> ExitCode {
             }
             "--var" => {
                 variable = args.next();
+            }
+            "--base" => {
+                let Some(name) = args.next() else {
+                    eprintln!("error: --base needs dec, bin, oct or hex");
+                    return ExitCode::FAILURE;
+                };
+                settings.base = match name.as_str() {
+                    "dec" | "decimal" => Base::Decimal,
+                    "bin" | "binary" => Base::Binary,
+                    "oct" | "octal" => Base::Octal,
+                    "hex" | "hexadecimal" => Base::Hex,
+                    other => {
+                        eprintln!("error: unknown base {other}");
+                        return ExitCode::FAILURE;
+                    }
+                };
             }
             "--deg" => settings.angle = AngleUnit::Degree,
             "--rad" => settings.angle = AngleUnit::Radian,

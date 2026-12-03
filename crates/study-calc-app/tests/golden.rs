@@ -8,7 +8,7 @@ use serde::Deserialize;
 use study_calc_eval::{evaluate_input, evaluate_str};
 use study_calc_giac::Giac;
 use study_calc_parse::parse;
-use study_calc_value::{format, AngleUnit, FloatMode, NumberMode, Settings};
+use study_calc_value::{format, AngleUnit, Base, FloatMode, NumberMode, Settings};
 
 #[derive(Deserialize)]
 struct FixtureFile {
@@ -29,6 +29,7 @@ struct Case {
     #[serde(default)]
     cas: bool,
     angle: Option<String>,
+    base: Option<String>,
     mode: Option<String>,
     float: Option<String>,
 }
@@ -50,6 +51,15 @@ impl Case {
                 "exact" => NumberMode::Exact,
                 "auto" => NumberMode::Auto,
                 other => panic!("fixture: unknown mode '{other}' in '{}'", self.input),
+            };
+        }
+        if let Some(base) = &self.base {
+            settings.base = match base.as_str() {
+                "dec" | "decimal" => Base::Decimal,
+                "bin" | "binary" => Base::Binary,
+                "oct" | "octal" => Base::Octal,
+                "hex" | "hexadecimal" => Base::Hex,
+                other => panic!("fixture: unknown base '{other}' in '{}'", self.input),
             };
         }
         if let Some(float) = &self.float {

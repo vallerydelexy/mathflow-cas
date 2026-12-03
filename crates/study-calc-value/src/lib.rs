@@ -565,6 +565,23 @@ pub enum ComplexFormat {
     Polar,
 }
 
+/// The document's Base setting: how integers print.
+///
+/// Measured with Base = Hex on the device: `255` → `0hFF`, `10+6` → `0h10`
+/// (entry literals are decimal), `0b1010` → `0hA`, and `1/3` is untouched.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Base {
+    /// Digits as typed.
+    #[default]
+    Decimal,
+    /// `0b1010`.
+    Binary,
+    /// `0o17`.
+    Octal,
+    /// `0hFF`, upper case.
+    Hex,
+}
+
 /// The document settings that decide how a value prints.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Settings {
@@ -576,6 +593,8 @@ pub struct Settings {
     pub mode: NumberMode,
     /// Digit format.
     pub float: FloatMode,
+    /// How integers print.
+    pub base: Base,
 }
 
 impl Settings {
@@ -608,6 +627,9 @@ impl Settings {
 #[must_use]
 pub fn format(value: &Number, settings: &Settings) -> String {
     match value {
+        Number::Exact(rational) if settings.base != Base::Decimal && rational.is_integer() => {
+            format_integer_in_base(rational.numer(), settings.base)
+        }
         Number::Exact(rational) => format_exact(rational),
         Number::Approx(number) if !number.is_finite() => "undef".to_string(),
         Number::Symbolic(expression) => expression.to_string(),
@@ -699,6 +721,23 @@ pub(crate) fn sqrt_number(value: &Number) -> Result<Number, MathError> {
         }
         other => Ok(Number::approx(other.to_f64().sqrt())),
     }
+}
+
+/// An integer in the document's base, with the device's prefix: `0hFF`,
+/// `0b1010`, `0o17`.
+fn format_integer_in_base(value: &BigInt, base: Base) -> String {
+    let (sign, magnitude) = if value.sign() == num_bigint::Sign::Minus {
+        ("-", -value.clone())
+    } else {
+        ("", value.clone())
+    };
+    let (prefix, digits) = match base {
+        Base::Decimal => return format!("{value}"),
+        Base::Binary => ("0b", magnitude.to_str_radix(2)),
+        Base::Octal => ("0o", magnitude.to_str_radix(8)),
+        Base::Hex => ("0h", magnitude.to_str_radix(16).to_uppercase()),
+    };
+    format!("{sign}{prefix}{digits}")
 }
 
 fn format_exact(rational: &BigRational) -> String {
