@@ -33,11 +33,13 @@ oracle.
 
 ## Naming (decided — rename pending)
 
-> The GitHub repository is `mathflow-cas`; the product below is still `study-calc`.
-> The rename is planned, not started: see **`docs/rename-plan.md`** for the ordered
-> steps, the two open choices (crate prefix, binary name), the crates.io check
-> (every `mathflow-*` name is free) and the risks. Do it before the first
-> `cargo publish` and before P5/P6 add more files carrying the old names.
+> The GitHub repository is `mathflow-cas`; the product and crates below are still
+> `study-calc`. **Decided, not yet executed**: crates become `mathflow-cas-*`
+> (`use mathflow_cas_value::Number`), the binary becomes `mathflow-cas`, and the NSH
+> app id becomes `com.<domain>.mathflowcas`. The ordered steps, the exact `git mv`
+> and `sed` passes, the twelve verified-free crates.io names and the risks are in
+> **`docs/rename-plan.md`**. Do it before the first `cargo publish` and before
+> P5/P6 add files carrying the old names.
 
 
 

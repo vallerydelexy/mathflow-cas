@@ -1,96 +1,122 @@
 # Rename plan: `study-calc` → `mathflow-cas`
 
-Status: **planned, not started.** Nothing has been renamed. This document exists so
-the decision can be taken later without rediscovering the steps.
+Status: **planned, decisions locked, not started.** Nothing has been renamed yet.
+The GitHub repository is already `mathflow-cas`.
 
-The GitHub repository is already named `mathflow-cas`; the product, crates and docs
-still say `study-calc`. Until this lands, repo name and project name disagree.
+## Decisions
 
-## Decide first (two questions)
+| | Chosen | Note |
+| --- | --- | --- |
+| Crate prefix | **`mathflow-cas-`** | `mathflow_cas_value::Number` — longer, but unambiguous, and it matches the repo name |
+| Binary | **`mathflow-cas`** | a command name cannot contain a space, so "mathflow cas" ships as `mathflow-cas` (`mathflow-cas.exe` on Windows) |
+| Workspace package name | `mathflow-cas-workspace` | the root `Cargo.toml` is not published; the name only shows in `cargo` output |
+| NSH app id (P6) | `com.<domain>.mathflowcas` | set at the first UI build; NSH bakes it in |
 
-1. **Crate prefix.** `mathflow-cas-value` reads long in every `use` line
-   (`use mathflow_cas_value::Number`). `mathflow-value` is shorter and still unique.
-2. **Binary name.** `mathflow-cas` (matches the repo) or `mathflow` (matches the
-   prefix). Whichever is chosen goes in the console prompt, `--help`, and the
-   window title later.
+All crate names are **free on crates.io** — checked 2026-12-03:
+`mathflow-cas`, `mathflow-cas-value`, `-parse`, `-eval`, `-cas`, `-giac`, `-graph`,
+`-stats`, `-keypad`, `-tns`, `-ui`, `-app`.
 
-Both naming families are **free on crates.io** (checked 2026-12-03):
-`mathflow`, `mathflow-cas`, `mathflow-value`, `mathflow-parse`, `mathflow-eval`,
-`mathflow-cas-value`, `mathflow-cas-parse`, `mathflow-graph`, `mathflow-giac`,
-`mathflow-keypad`, `mathflow-tns`, `mathflow-ui`.
+## The new names
 
-## Why now rather than later
+| Now | After |
+| --- | --- |
+| `crates/study-calc-value` | `crates/mathflow-cas-value` |
+| `crates/study-calc-parse` | `crates/mathflow-cas-parse` |
+| `crates/study-calc-cas` | `crates/mathflow-cas-cas` |
+| `crates/study-calc-giac` | `crates/mathflow-cas-giac` |
+| `crates/study-calc-eval` | `crates/mathflow-cas-eval` |
+| `crates/study-calc-graph` | `crates/mathflow-cas-graph` |
+| `crates/study-calc-stats` (planned) | `crates/mathflow-cas-stats` |
+| `crates/study-calc-keypad` (planned) | `crates/mathflow-cas-keypad` |
+| `crates/study-calc-tns` (planned) | `crates/mathflow-cas-tns` |
+| `crates/study-calc-ui` (planned) | `crates/mathflow-cas-ui` |
+| `crates/study-calc-app` | `crates/mathflow-cas-app` |
+| binary `study-calc` | binary `mathflow-cas` |
+| `use study_calc_value::Number` | `use mathflow_cas_value::Number` |
 
-- **Nothing is published yet.** After a `cargo publish`, a crate name is permanent;
-  a rename becomes "publish a new crate and deprecate the old one". Today it is a
-  directory rename.
-- Every new file added before the rename (`tn-keypad`, `tn-tns`, `tn-ui`) carries
-  the old names, so the diff grows with time.
-- Nothing outside this repository refers to the names: no dependency, no CI, no
-  badge, no published docs.
+`mathflow-cas-cas` looks odd in the list but is the honest name: the crate *is* the
+CAS boundary of mathflow-cas. If that duplication ever grates, `mathflow-cas-trait`
+is the alternative — a one-line manifest change, not a plan change.
 
-## Steps, in order (each step leaves the tree compiling)
+## Steps, in order (each leaves the tree compiling and testing green)
 
-1. **Rename the directories** with `git mv` so history follows the files:
+1. **Rename directories**, so git follows the files:
    ```sh
-   for part in value parse cas giac eval graph stats keypad tns ui app; do
-     git mv "crates/study-calc-$part" "crates/mathflow-$part"
+   for part in value parse cas giac eval graph app; do
+     git mv "crates/study-calc-$part" "crates/mathflow-cas-$part"
    done
    ```
-   `Cargo.toml`'s `members = ["crates/*"]` needs no change.
+   `members = ["crates/*"]` needs no change.
 
-2. **Manifests.** In each `crates/mathflow-*/Cargo.toml`: the `[package] name`, and
-   in the root `Cargo.toml` the `[workspace.dependencies]` keys and their
-   `path =`. The `description` strings mention "study-calc" too.
+2. **Root manifest.** `[workspace.dependencies]`: every key
+   `study-calc-x = { path = "crates/study-calc-x", … }` becomes
+   `mathflow-cas-x = { path = "crates/mathflow-cas-x", … }`. Optionally add
+   `[workspace.package] name`-style metadata; `[package] name` in the root is not
+   required.
 
-3. **Rust identifiers.** `use study_calc_value::…` becomes `use mathflow_value::…`
-   (hyphens become underscores). A single mechanical pass, then a review of the
-   diff:
+3. **Crate manifests.** `[package] name`, the `readme` paths (unchanged), and each
+   crate's `description` (they say "study-calc"). Dependencies written as
+   `study-calc-eval = { workspace = true }` become `mathflow-cas-eval = …`.
+
+4. **Rust identifiers**, one mechanical pass, then review:
    ```sh
-   grep -rl 'study_calc_' crates | xargs sed -i 's/study_calc_/mathflow_/g'
-   grep -rl 'study-calc' crates | xargs sed -i 's/study-calc/mathflow/g'
+   grep -rl 'study_calc_' crates | xargs sed -i 's/study_calc_/mathflow_cas_/g'
+   ```
+   This turns `study_calc_value` into `mathflow_cas_value` and leaves everything
+   else alone.
+
+5. **Strings and paths**, second pass — these are crate names in messages, doc
+   comments and `HELP` text:
+   ```sh
+   grep -rl 'study-calc' crates | xargs sed -i 's/study-calc/mathflow-cas/g'
    ```
 
-4. **Binary.** `crates/mathflow-app/Cargo.toml`'s `[[bin]] name`, the `HELP`
-   text in `src/main.rs`, and the doc-comment usage examples that show
-   `study-calc "1/3+1/6"`.
+6. **Binary.** In `crates/mathflow-cas-app/Cargo.toml`: `[[bin]] name =
+   "mathflow-cas"`. Then the `HELP` constant and the doc-comment usage examples
+   (`study-calc "1/3+1/6"` → `mathflow-cas "1/3+1/6"`), and the test file names are
+   unaffected.
 
-5. **Docs.** `README.md` (title, tagline, crate table, the fixture example, the
-   "Try the UI spike" block), `PLAN.md` (decisions line, the `## Naming` section
-   becomes a record of the rename, the crate tree, `## Publishing`'s name list and
-   its verification date), `docs/spec/*.md` where the binary is named, and
-   `LICENSE-MIT`'s "the study-calc contributors".
+7. **Docs.** `README.md` (title, tagline, crate table, fixture example, spike
+   section), `PLAN.md` (decisions line, the `## Naming` section, the crate tree, the
+   `## Publishing` name list and its verification date), `docs/spec/*.md` wherever
+   the binary is named, and `LICENSE-MIT`'s "the study-calc contributors" line.
+   `docs/rename-plan.md` (this file) then records that it happened and when.
 
-6. **Verify.**
+8. **Verify.**
    ```sh
-   cargo fmt --check && cargo clippy --all-targets && cargo test
-   ./target/debug/mathflow "1/3+1/6" "factor(x^2-1)" "∫(x^2,x,0,1)"
+   cargo fmt --check
+   cargo clippy --all-targets
+   cargo test                       # 209 fixtures, 87 tests
+   cargo tree -p mathflow-cas-app    # every package name is the new one
+   ./target/debug/mathflow-cas "1/3+1/6" "factor(x^2-1)" "∫(x^2,x,0,1)"
    ```
-   Expected: `1/2`, `(x - 1) * (x + 1)`, `1/3`, with the same 209 fixtures green.
+   Expected: `1/2`, `(x - 1) * (x + 1)`, `1/3`, and `--help` shows `mathflow-cas`.
 
-7. **Commit and push** to both remotes (`fork` = vallerydelexy/mathflow-cas,
-   `origin` = swcs-tech/mathflow-cas once write access is granted). One commit,
-   message `refactor: rename study-calc to mathflow` — the history stays readable
-   and `git log --follow` still works per file.
+9. **Commit and push** to both remotes in one commit,
+   `refactor: rename study-calc to mathflow-cas`. Then `git push fork main` and, once
+   write access to the organisation repo is granted, `git push origin main`.
 
-## Risks and how to handle them
+## Risks and their handling
 
 | Risk | Handling |
 | --- | --- |
-| A crates.io name is taken by the time we rename | check again immediately before step 3; if a single name clashes, fix that one crate rather than the family |
-| Blind `sed` rewrites prose into nonsense ("the mathflow binary" is fine, "mathflow s fixture" is not) | after step 3, review `git diff` for prose lines; the mechanical pass is only trusted for identifiers and crate names |
-| External links to old file paths break | acceptable: nothing public depends on them yet |
-| The NSH app id is baked at the first build | set it to `com.<domain>.mathflowcas` at P6, after this rename |
-| Docs and code drift apart if the rename is done half-way | do it in one commit; a second commit only for prose fixes if the review finds any |
+| A crates.io name is taken by the time we act | re-check the twelve names immediately before step 3; if one clashes, rename that crate only |
+| `sed` mangles prose ("the mathflow-cas s fixture") | the mechanical pass is trusted for identifiers; prose is reviewed in the diff by eye — that is step 5's whole purpose |
+| `mathflow-cas-cas` reads badly in `cargo` output | accepted for now; the alternative name is noted above |
+| identifiers grow and some lines reformat | expected; `cargo fmt` runs before the commit, so the diff shows only what changed |
+| old GitHub links to `crates/study-calc-*` break | accepted: nothing public depends on those paths yet |
+| a half-finished rename confuses the plan's own instructions | one commit for the rename, a second only if the prose review finds something |
+| the NSH app id bakes at first build | it is set to `com.<domain>.mathflowcas` at P6, after this rename |
 
-## What does **not** change
+## What does not change
 
-- The plan's content, phases and acceptance criteria.
-- The `.tns` format, the golden fixtures' data, settings names, or the device's
-  terminology (which is TI's, not ours).
-- Git history: no rewriting. Old commits keep the old paths.
+- Phases, acceptance criteria and the golden fixture data.
+- Settings names, the `.tns` format, and TI's own terminology (the device is not ours
+  to rename).
+- Git history: no rewriting; old commits keep the old paths, and `git log --follow`
+  tracks each file through the move.
 
 ## Cost
 
-About 30 minutes of mechanical work plus a review pass; the test suite is the
-safety net, and it covers every crate the rename touches.
+About thirty minutes of mechanical work plus a review pass. The test suite covers
+every crate the rename touches, which is what makes it safe to do in one go.
