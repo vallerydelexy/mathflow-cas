@@ -19,7 +19,8 @@ printed form). No UI yet — the shell arrives at P6, and the four UI demos in
 
 ## What it will do (v1)
 
-- **Calculator app** — exact and approximate arithmetic, 14 significant digits,
+- **Calculator app** — exact and approximate arithmetic, 12 significant digits
+  (measured on the device's `Float` setting),
   rationals, complex numbers, units, degrees/radians/gradians, and the full
   function library, with the device's own display formatting (`Float`, `Fix 3`,
   `Sci 2`, `Auto`, `Approx`).
@@ -73,6 +74,27 @@ Why NSH and not egui/Slint/Exact: `ui-spike/README.md`. The numbers are in
 `ui-spike/BENCH.md` — the short version is that egui held a full core while idle
 (97 % of one core, reproduced with a one-label control app) and the other three
 sat at 0 %.
+
+## Two rules the device proved
+
+Both were settled by typing into the real CX II CAS with `Display Digits = Fix 2`,
+not by reading a manual.
+
+**1. Display is presentation only; it never changes the value.** The digits setting
+reaches approximate results and stops there: `1/3`, `1/8`, `22/7` and `π` keep
+their exact form, while `2^0.5` → `1.41`, `1.0/3` → `0.33` and `0.1+0.2` → `0.30`
+obey it — and `1/3*3` → `1` proves nothing was rounded on the way out. `Fix` pads to
+the digit count rather than trimming. So the kind of a value decides its rendering,
+and a formatting setting can never silently decimalise an exact answer. Our
+`format(value, settings)` is a pure function for exactly this reason.
+
+**2. Graph evaluation is numeric, and it compiles.** Axis labels are decimals even
+with Calculation Mode = Exact, so the Graphs app never evaluates through the CAS.
+The expression is compiled to a linear form with a slot per variable, which is why
+binding `x` costs a store rather than a rebuild. We have the parse and the
+interpretation; the compiled form and a variable `Scope` are on the list, and
+`Curve` currently substitutes by rebuilding the tree per sample (a `shortcut:`
+comment marks it).
 
 ## Definition of done
 

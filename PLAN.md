@@ -212,6 +212,9 @@ Chosen once so they do not get re-argued in review.
   `clippy::all` warnings and `cargo fmt --check` in CI. `clippy::pedantic` stays
   off for now: it reports ~40 findings that are mostly casts and `# Errors` docs,
   to be taken in one pass with the P1 API change rather than as noise per PR.
+- **Display is presentation.** `format(value, settings)` never mutates the value and
+  the digits settings reach approximate results only — measured: with `Fix 2` the
+  device prints `1/3` as `1/3`, `2^0.5` as `1.41`, and `1/3*3` as `1`.
 - **Determinism.** No wall-clock, randomness or hash-iteration order in the engine:
   the same input and settings give the same display, forever. Where the device is
   random, the seed is an argument.
@@ -400,6 +403,7 @@ Still open, in the order they will bite:
 | `Number::exact(n, 0)` panics | falls out of the CAS value type work |
 | errors carry `String`, no source span | P6's entry line needs a caret: typed tokens + `Span` |
 | 140 fixtures of the 300 the gate wants | the remaining capture batches: `Float1..12`/`Fix` rounding, Scientific/Engineering formats, Degree/Gradian, `.tns` |
+| the evaluator has no variable scope, so `Curve::at` clones the expression tree per sample (`shortcut:` in `study-calc-graph`) | a `Scope`/compiled form: `evaluate_in(expr, settings, &Scope)` binds `x` with a store, unblocking fast trace/pan and `seq` with a bound variable |
 | complex, list and matrix values; statistics, distributions, units, finance | types first: a value that can hold each, then the functions in `docs/spec/functions.md` |
 
 ## Progress log
